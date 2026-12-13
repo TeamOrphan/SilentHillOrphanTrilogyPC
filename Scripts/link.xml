@@ -1,0 +1,4 @@
+<linker>
+  <!-- Preserve optional native post-processing types accessed through reflection. -->
+  <assembly fullname="Unity.Postprocessing.Runtime" preserve="all" ignoreIfMissing="1" />
+</linker>
