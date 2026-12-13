@@ -66,10 +66,8 @@ The current source archive is a Unity source overlay, not a complete standalone 
 
 1. Create or open a Unity 2D project using **Unity 6000.4.11f1** (Unity 6.4).
 2. Merge `Assets/Scripts/` into the project's `Assets/` directory and copy the root license files and `Licenses/` directory beside `Assets/`. Retain existing scene settings and `.meta` files when updating. Do not duplicate scripts in the old `Assets/SilentHill/` directory.
-3. Keep the existing [MeltySynth](https://github.com/sinshu/meltysynth) installation in `Assets/Plugins/MeltySynth/`. If building from a source-only overlay without dependencies, install a compatible version there.
-4. Keep the existing SoundFont in `Assets/StreamingAssets/Audio/TimGM6mb.sf2`. For a source-only overlay without the SoundFont, supply a compatible `.sf2` there or select a custom SoundFont in General Options.
-5. Enable the legacy Input Manager (or Both) in Unity's Active Input Handling setting. Create an empty GameObject named `GameBootstrap` in your scene and attach `ScriptBootstrap`.
-6. Enter Play Mode or build the scene for desktop. Import the original JARs from the launcher.
+3. Enable the legacy Input Manager (or Both) in Unity's Active Input Handling setting. Create an empty GameObject named `GameBootstrap` in your scene and attach `ScriptBootstrap`.
+4. Enter Play Mode or build the scene for desktop. Import the original JARs from the launcher.
 
 For native Unity post-processing with the Built-in Render Pipeline, optionally install `com.unity.postprocessing` and run **Silent Hill > Generate Post-Processing Profiles**. Existing native profiles remain untouched. Use **Silent Hill > Regenerate Default Post-Processing Profiles** to explicitly reset the built-in effects to the revised 0.3.25 defaults. Generated assets remain in `Assets/SilentHill/Resources/SilentHillPostProcessing/`. The port includes a shader fallback when the native stack is unavailable.
 
