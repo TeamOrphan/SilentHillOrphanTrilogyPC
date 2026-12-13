@@ -1,8 +1,9 @@
-# Silent Hill: Orphan Trilogy — PC Port
+# Silent Hill: Orphan — PC Port
 
-![Version](https://img.shields.io/badge/version-0.3.24-orange)
+![Version](https://img.shields.io/badge/version-0.3.25-orange)
 ![Unity](https://img.shields.io/badge/Unity-6000.4.11f1-black)
 ![Status](https://img.shields.io/badge/status-experimental-yellow)
+![License](https://img.shields.io/badge/license-CC0%201.0-blue)
 
 An unofficial fan-made PC reconstruction of the **Silent Hill: Orphan** mobile trilogy, originally released for J2ME devices. Built in Unity and C#, the project aims to preserve the original games while making them comfortable to play on modern PCs, with optional audiovisual and gameplay enhancements.
 
@@ -14,7 +15,7 @@ This port was created with the assistance of ChatGPT.
 
 ## Current status
 
-**Experimental 0.3.24** — All three campaigns have been played through during development. The port is still a work in progress, and recent changes require further testing. Some visual details, original-script behavior, and platform compatibility may differ from the mobile releases.
+**Experimental 0.3.25** — All three campaigns have been played through during development. The port is still a work in progress, and recent changes require further testing. Some visual details, original-script behavior, and platform compatibility may differ from the mobile releases.
 
 | Game | Status |
 | --- | --- |
@@ -61,16 +62,16 @@ Each game can be installed separately. The Orphan 3 importer currently requires 
 
 ### Building from source
 
-The current source archive is a Unity source overlay, not a complete standalone executable or Unity project.
+The current source archive is a Unity source overlay, not a complete standalone executable or Unity project. Existing MeltySynth and SoundFont dependencies are retained rather than replaced by the overlay. See [release packaging](RELEASE_PACKAGING.md) for including them and their licenses in a public release.
 
 1. Create or open a Unity 2D project using **Unity 6000.4.11f1** (Unity 6.4).
-2. Copy `Assets/SilentHill/` into the project's `Assets/` directory. Retain existing scene and project settings when updating an installed development project.
-3. Install [MeltySynth](https://github.com/sinshu/meltysynth), for example by placing a compatible managed DLL in `Assets/Plugins/`.
-4. For MIDI playback, provide a compatible `.sf2` SoundFont. The default path is `Assets/StreamingAssets/Audio/TimGM6mb.sf2`; alternatively, choose a custom SoundFont in General Options.
+2. Merge `Assets/Scripts/` into the project's `Assets/` directory and copy the root license files and `Licenses/` directory beside `Assets/`. Retain existing scene settings and `.meta` files when updating. Do not duplicate scripts in the old `Assets/SilentHill/` directory.
+3. Keep the existing [MeltySynth](https://github.com/sinshu/meltysynth) installation in `Assets/Plugins/MeltySynth/`. If building from a source-only overlay without dependencies, install a compatible version there.
+4. Keep the existing SoundFont in `Assets/StreamingAssets/Audio/TimGM6mb.sf2`. For a source-only overlay without the SoundFont, supply a compatible `.sf2` there or select a custom SoundFont in General Options.
 5. Enable the legacy Input Manager (or Both) in Unity's Active Input Handling setting. Create an empty GameObject named `GameBootstrap` in your scene and attach `ScriptBootstrap`.
 6. Enter Play Mode or build the scene for desktop. Import the original JARs from the launcher.
 
-For native Unity post-processing with the Built-in Render Pipeline, optionally install `com.unity.postprocessing` and run **Silent Hill > Generate Post-Processing Profiles**. The port includes a shader fallback when the native stack is unavailable.
+For native Unity post-processing with the Built-in Render Pipeline, optionally install `com.unity.postprocessing` and run **Silent Hill > Generate Post-Processing Profiles**. Existing native profiles remain untouched. Use **Silent Hill > Regenerate Default Post-Processing Profiles** to explicitly reset the built-in effects to the revised 0.3.25 defaults. Generated assets remain in `Assets/SilentHill/Resources/SilentHillPostProcessing/`. The port includes a shader fallback when the native stack is unavailable.
 
 ## Default controls
 
@@ -153,17 +154,14 @@ Bug reports are welcome. Include the port version, game, character, room or area
 
 ## License
 
-The original source code, documentation, and other original materials created for the Silent Hill: Orphan Trilogy PC Port are dedicated to the public domain under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
+The original source code, documentation, shaders and other original materials created for this port are dedicated to the public domain under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/), to the extent the contributors hold the necessary rights. You may use, modify and redistribute these materials, including commercially, without requiring attribution under copyright.
 
-You are free to use, modify, redistribute, and incorporate these materials into other projects without restriction under copyright, including for commercial purposes. Attribution is appreciated but not required.
-
-This dedication does not extend to third-party dependencies, the Unity engine, original Silent Hill game content, trademarks, or other intellectual property belonging to their respective rights holders.
-
-See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for further details.
+This dedication does not extend to third-party dependencies, Unity, original Silent Hill content, trademarks, or other material owned by third parties. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Credits and disclaimer
 
-- **Konami and the original development teams** — the Silent Hill series, original mobile games and their assets. (not included in repository)
-- **MeltySynth by sinshu** — runtime SoundFont MIDI synthesis ([repository and license](https://github.com/sinshu/meltysynth)).
+- **Konami and the original development teams** — the Silent Hill series, original mobile games and their assets (not included in the repository).
+- **MeltySynth by sinshu (Nobuaki Tanaka)** — runtime SoundFont MIDI synthesis, MIT ([repository and license](https://github.com/sinshu/meltysynth)).
+- **TimGM6mb by Tim Brechbill and David Bolton** — General MIDI SoundFont, GPL v2 (see [third-party notices](THIRD_PARTY_NOTICES.md)).
 
 This is an unofficial fan project, not affiliated with, sponsored by, or endorsed by Konami. Silent Hill and the original games' intellectual property remain the property of their respective rights holders. The project does not distribute the original game data. Third-party dependencies and artwork retain their respective licenses; no license to original game content is granted by this repository.
