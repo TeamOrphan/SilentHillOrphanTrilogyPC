@@ -21,7 +21,7 @@ namespace SilentHillPort.Unity
                 : new Vector2(6f, -5.5f);
             Vector2 center = position + offset;
             float width = W(chalk), height = H(chalk);
-            Cursor.visible = false;
+            PCGamepadInput.RequestSystemCursor(false);
             GUI.DrawTexture(new Rect(center.x - width / 2, center.y - height / 2, width, height), chalk);
             return true;
         }

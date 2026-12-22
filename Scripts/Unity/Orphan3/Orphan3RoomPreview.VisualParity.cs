@@ -129,7 +129,7 @@ namespace SilentHillPort.Unity
             if (!showNativeCursor || !inGameView || title || diagnostics || selectorOptionsOpen || pauseOpen ||
                 (!inBag && !exploring))
             {
-                Cursor.visible = true;
+                PCGamepadInput.RequestSystemCursor(true);
                 return;
             }
 
@@ -148,7 +148,7 @@ namespace SilentHillPort.Unity
                 texture = UiFrame(descriptor, cursorIdleFrame);
                 pointer = false;
             }
-            Cursor.visible = texture == null;
+            PCGamepadInput.RequestSystemCursor(texture == null);
             if (texture == null) return;
 
             // Offset is visual only. All hit tests continue to use the raw mouse.

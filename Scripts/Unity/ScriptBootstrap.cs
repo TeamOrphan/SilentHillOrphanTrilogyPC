@@ -38,7 +38,11 @@ namespace SilentHillPort.Unity
         private void OnEnable()
         {
             MigrateOrphan3CursorOffsets();
-            if (selecting) ResourceResolver.GraphicsOverridesEnabled = true;
+            if (selecting)
+            {
+                PCGamepadInput.RestoreSystemCursor();
+                ResourceResolver.GraphicsOverridesEnabled = true;
+            }
             RefreshInstallations();
             OverrideConfigurationInitializer.InitializeInstalled(GameDataRoot, Debug.Log, Debug.LogWarning);
             InitializeLauncherAudio();
@@ -46,8 +50,14 @@ namespace SilentHillPort.Unity
             LauncherHook("ui.selector.open");
         }
 
+        private void OnDisable()
+        {
+            PCGamepadInput.RestoreSystemCursor();
+        }
+
         private void OnApplicationFocus(bool focused)
         {
+            if (!focused && selecting) PCGamepadInput.RestoreSystemCursor();
             if (focused && selecting && !importOpen && !modManagerOpen)
                 RefreshInstallations();
         }
@@ -113,7 +123,7 @@ namespace SilentHillPort.Unity
             }
             selecting = true;
             ResourceResolver.GraphicsOverridesEnabled = true;
-            Cursor.visible = true;
+            PCGamepadInput.RestoreSystemCursor();
             RefreshInstallations();
             InitializeLauncherAudio();
             LauncherHook("ui.selector.open");

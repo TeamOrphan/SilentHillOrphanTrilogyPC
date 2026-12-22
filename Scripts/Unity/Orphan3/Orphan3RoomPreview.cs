@@ -58,7 +58,7 @@ namespace SilentHillPort.Unity
                 viewport = new Vector2(360, 320);
             width = Mathf.Clamp(viewport.x, 180, 720);
             height = Mathf.Clamp(viewport.y, 160, 600);
-            Cursor.visible = true;
+            PCGamepadInput.RestoreSystemCursor();
             InitializeSessionAudio();
             Play.Combat.SoundCue = PlayCombatMidi;
         }
@@ -694,13 +694,13 @@ namespace SilentHillPort.Unity
             {
                 if (selectorOptionsOpen)
                 {
-                    if (Event.current.type == EventType.Repaint) Cursor.visible = true;
+                    if (Event.current.type == EventType.Repaint) PCGamepadInput.RequestSystemCursor(true);
                     DrawSelectorOptions(panelWidth, panelHeight);
                     return;
                 }
                 if (title)
                 {
-                    if (Event.current.type == EventType.Repaint) Cursor.visible = true;
+                    if (Event.current.type == EventType.Repaint) PCGamepadInput.RequestSystemCursor(true);
                     float titleScale = Screen.height / 320f;
                     GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(titleScale, titleScale, 1));
                     PCGamepadInput.SetGUIViewport(Vector2.zero, titleScale);
@@ -1104,19 +1104,18 @@ namespace SilentHillPort.Unity
         private void OnDisable()
         {
             if(runtime != null) Play.CancelExplorationReload(false);
-            Cursor.visible = true;
+            PCGamepadInput.RestoreSystemCursor();
         }
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused) Cursor.visible = true;
+            if (!focused) PCGamepadInput.RestoreSystemCursor();
         }
 
         private void OnDestroy()
         {
             InterfacePalette.Clear();
             worldAtmosphere.Dispose();
-            Cursor.visible = true;
             DisposeSequelSelector();
             DisposeCombatAudio();
             borrowedWeakPointArt?.Dispose();

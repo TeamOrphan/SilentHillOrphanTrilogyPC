@@ -98,7 +98,7 @@ namespace SilentHillPort.Unity
             if (area <= 0 || !picture.Contains(ToRoom(position))) return false;
             string graphic = FindCrayonGraphic();
             if (graphic == null || !images.TryGetValue(graphic, out var texture)) return false;
-            Cursor.visible = false;
+            PCGamepadInput.RequestSystemCursor(false);
             if (cursorSettings == null) cursorSettings = GetComponentInParent<ScriptBootstrap>();
             Vector2 offset = cursorSettings != null ? cursorSettings.crayonCursorOffset * RoomScale : Vector2.zero;
             Vector2 center = position + offset;

@@ -10,7 +10,7 @@ namespace SilentHillPort.Unity
     public sealed partial class ScriptBootstrap
     {
         // Keep in sync with the release version in README.md.
-        private const string PortVersion = "0.5.5";
+        private const string PortVersion = "0.5.5.1";
         private const float LauncherVersionFooter = 32f;
         private const int ModsSelectionIndex = 6;
         private const int GeneralOptionsSelectionIndex = 7;

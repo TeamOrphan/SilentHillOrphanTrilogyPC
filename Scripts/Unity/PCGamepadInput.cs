@@ -89,7 +89,11 @@ namespace SilentHillPort.Unity
             GUI.EndGroup();
             PopGUIOffset();
         }
-        private static bool nativePointerDrawn;
+        // Visibility intent is separate from physical cursor state. Never show
+        // the OS pointer just to decide which virtual cursor to draw.
+        private static bool nativePointerDrawn, systemCursorRequested = true;
+        private static bool physicalMouseKnown;
+        private static Vector2 previousPhysicalMouse;
         private static bool primary, secondary, held, released, inventory, equip, weaponTrigger, reload, aid, map;
         private static readonly List<Vector2> menuPoints = new List<Vector2>();
         private static readonly List<Vector2> drawPoints = new List<Vector2>();
@@ -161,6 +165,14 @@ namespace SilentHillPort.Unity
             primary=secondary=held=released=inventory=equip=weaponTrigger=reload=aid=map=MenuPressed=BackPressed=false;
             direction=-1;ConfirmPressed=false;CursorMoved=false;
             bool mouseOrKey=Input.GetMouseButtonDown(0)||Input.GetMouseButtonDown(1)||Input.GetMouseButtonDown(2)||Mathf.Abs(Input.mouseScrollDelta.y)>.01f;
+            bool menuMode=next==PadContext.Menu||next==PadContext.Confirmation;
+            Vector2 physicalMouse=RawMouse;
+            // Menus can switch back to the physical pointer on actual movement,
+            // without requiring a click on a control. Ignore tiny device jitter.
+            if(menuMode && physicalMouseKnown && (physicalMouse-previousPhysicalMouse).sqrMagnitude>=4f)
+                mouseOrKey=true;
+            previousPhysicalMouse=physicalMouse;
+            physicalMouseKnown=Application.isFocused;
             Vector2 left=Vector2.zero,right=Vector2.zero,dpad=Vector2.zero;
             bool activity=false, p=false,b=false,h=false,up=false,inv=false,x=false,r=false,l=false,y=false,lt=false;
             Connected=false;
@@ -193,10 +205,9 @@ namespace SilentHillPort.Unity
             // A real click/key takes precedence over a held or drifting stick.
 #endif
             previousLeft=left;previousRight=right;previousDpad=dpad;
-            if(!Application.isFocused){Active=false;lastPad=false;MenuPressed=false;positioned=false;return;}
+            if(!Application.isFocused){Active=false;lastPad=false;MenuPressed=false;positioned=false;RestoreSystemCursor();return;}
             if(mouseOrKey)lastPad=false;else if(activity)lastPad=true;
             if(!Connected)lastPad=false;
-            bool menuMode=next==PadContext.Menu||next==PadContext.Confirmation;
             bool wasActive=Active;
             Active=Connected&&(menuMode||Mode==0?lastPad:Mode==2);
             // Start is always available, even in a locked mouse/keyboard mode.
@@ -315,7 +326,10 @@ namespace SilentHillPort.Unity
             explicitViewport = false;
             guiOffsets.Clear();
             guiOffset = Vector2.zero;
-            if(Event.current.type==EventType.Repaint){drawPoints.Clear();puzzleDrawPoints.Clear();puzzleTargetScope=false;nativePointerDrawn=false;if(Active)Cursor.visible=true;}
+            if(Event.current.type==EventType.Repaint){
+                drawPoints.Clear();puzzleDrawPoints.Clear();puzzleTargetScope=false;
+                nativePointerDrawn=false;systemCursorRequested=true;
+            }
             return true;
         }
         internal static void EndGUI(){
@@ -328,12 +342,30 @@ namespace SilentHillPort.Unity
             if(Event.current.type!=EventType.Repaint)return;
             menuPoints.Clear();menuPoints.AddRange(drawPoints);
             puzzlePoints.Clear();puzzlePoints.AddRange(puzzleDrawPoints);puzzleTargetScope=false;
-            if(!Active||!Cursor.visible)return;
-            if(nativePointerDrawn||context==PadContext.Elevator){Cursor.visible=false;return;}
+            if(!Application.isFocused){SetSystemCursorVisible(true);return;}
+            if(!Active){SetSystemCursorVisible(systemCursorRequested);return;}
+            SetSystemCursorVisible(false);
+            if(!systemCursorRequested||nativePointerDrawn||context==PadContext.Elevator)return;
             Matrix4x4 old=GUI.matrix;Color color=GUI.color;GUI.matrix=Matrix4x4.identity;GUI.color=Color.white;
             Vector2 pos=useScreenCursor ? ScreenTopLeft(cursor) : Position;float size=Mathf.Clamp(Screen.height/55f,12,24);
             GUI.Label(new Rect(pos.x-size*.5f,pos.y-size*.5f,size*2,size*2),"+",new GUIStyle(GUI.skin.label){fontSize=(int)size,fontStyle=FontStyle.Bold,normal={textColor=Color.white}});
-            GUI.color=color;GUI.matrix=old;Cursor.visible=false;
+            GUI.color=color;GUI.matrix=old;
+        }
+        // GUI renderers declare intent; only EndGUI applies it to OS visibility.
+        internal static void RequestSystemCursor(bool visible)
+        {
+            if(Event.current!=null && Event.current.type==EventType.Repaint)
+                systemCursorRequested=visible;
+        }
+        private static void SetSystemCursorVisible(bool visible)
+        {
+            if(Cursor.visible!=visible)Cursor.visible=visible;
+        }
+        internal static void RestoreSystemCursor()
+        {
+            physicalMouseKnown=false;
+            systemCursorRequested=true;
+            SetSystemCursorVisible(true);
         }
         internal static void NativePointerDrawn(){nativePointerDrawn=true;}
         private static bool Visible(Vector2 point){foreach(Rect clip in clips)if(!clip.Contains(point))return false;return true;}
