@@ -136,16 +136,14 @@ namespace SilentHillPort.Orphan3
             return x.Length >= 3 && y.Length >= 3 ? Enumerable.Range(0, 3).Select(i => new[] {x[i], y[i]}).ToArray() : null;
         }
 
-        public const int ElevatorGroundOffset = 25;
+        public const int OrdinaryGroundOffset = 25;
 
-        // The ordinary battle camera faces outward, opposite the room entrance.
-        // All ordinary poses use the same ground line; only the elevator view
-        // needs a lower line. Keep the original boss and all other views intact.
+        // Trial a shared lower baseline for ordinary encounters. Elevator
+        // encounters already used this offset; do not apply it a second time.
+        // Boss placement and the relative pose/weak-point transforms are unchanged.
         public static int GroundLine(int area, int entranceFacing, int category)
         {
-            bool elevator = category >= 1 && category <= 3 &&
-                Orphan3CorridorPlans.IsElevatorView(area, (entranceFacing + 2) % 4);
-            return 245 + (elevator ? ElevatorGroundOffset : 0);
+            return 245 + (category >= 1 && category <= 3 ? OrdinaryGroundOffset : 0);
         }
 
         public Pose GetPose(Orphan3CombatController combat)

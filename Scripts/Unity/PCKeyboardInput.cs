@@ -9,7 +9,7 @@ namespace SilentHillPort.Unity
         public int Direction;
         public int PageDelta;
         public int Interaction;
-        public bool Inventory, EquipOrUse, Reload, FirstAid, Map;
+        public bool Inventory, EquipOrUse, WeaponTrigger, Reload, FirstAid, Map;
         public bool Continue, Confirm, Escape, Home, End, Fullscreen, Debug, Bypass;
         public int AtmosphereCycle;
 
@@ -17,7 +17,7 @@ namespace SilentHillPort.Unity
 
         public static PCKeyboardInput Read()
         {
-            return new PCKeyboardInput
+            var keys = new PCKeyboardInput
             {
                 Direction = Down(PCAction.Up) ? 0 :
                     Down(PCAction.Right) ? 1 :
@@ -41,9 +41,11 @@ namespace SilentHillPort.Unity
                 Fullscreen = Down(PCAction.Fullscreen),
                 AtmosphereCycle = Down(PCAction.AtmospherePreset) ?
                     (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? -1 : 1) : 0,
-                Debug = Input.GetKeyDown(KeyCode.F8),
-                Bypass = Input.GetKeyDown(KeyCode.F9)
+                Debug = !PCGamepadInput.Active && Input.GetKeyDown(KeyCode.F8),
+                Bypass = !PCGamepadInput.Active && Input.GetKeyDown(KeyCode.F9)
             };
+            PCGamepadInput.Merge(ref keys);
+            return keys;
         }
     }
 }

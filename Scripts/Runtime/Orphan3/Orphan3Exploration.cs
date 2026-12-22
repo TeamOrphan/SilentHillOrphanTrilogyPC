@@ -50,6 +50,7 @@ namespace SilentHillPort.Orphan3
 
         public void Reset()
         {
+            CancelExplorationReload(false);
             Combat.Reset();
             S.Reset(T);
             executedRules = 0;
@@ -269,13 +270,48 @@ namespace SilentHillPort.Orphan3
 
         private int executedRules;
 
+        private const float ExplorationReloadDuration = .75f;
+        private int explorationReloadPool, explorationReloadScenario, explorationReloadWorld, explorationReloadEquipped;
+        private float explorationReloadRemaining;
+        public bool ExplorationReloading => explorationReloadPool != 0;
+        public int ExplorationReloadPool => explorationReloadPool;
+        public float ExplorationReloadProgress => ExplorationReloading
+            ? 1f - Math.Max(0f,explorationReloadRemaining) / ExplorationReloadDuration : 0f;
+
+        public void CancelExplorationReload(bool notify = true)
+        {
+            if (!ExplorationReloading) return;
+            explorationReloadPool = 0;
+            explorationReloadRemaining = 0;
+            if (notify) Sound("combat.reload.cancel");
+        }
+
+        public void TickExplorationReload(float deltaSeconds)
+        {
+            if (!ExplorationReloading) return;
+            int pool = explorationReloadPool;
+            if (S.BattlePending >= 0 || Combat.Active || S.PendingMode != 0 || S.Health <= 0 ||
+                S.Scenario != explorationReloadScenario || S.World != explorationReloadWorld ||
+                S.EquippedItem != explorationReloadEquipped || Orphan3CombatController.ReloadAmount(S,pool) <= 0)
+            {
+                CancelExplorationReload();
+                return;
+            }
+            explorationReloadRemaining -= Math.Max(0f,deltaSeconds);
+            if (explorationReloadRemaining > 0f) return;
+            CancelExplorationReload(false);
+            if (Orphan3CombatController.TransferReload(S,pool) <= 0) return;
+            Sound("combat.reload.complete", "combat.reload.end");
+            Log("RELOAD " + (pool == 1 ? 72 : 73) + " loaded=" + S.Loaded[pool] + " total=" + S.Counters[pool]);
+        }
+
         public bool CanReloadEquipped
         {
             get
             {
                 if (S.PendingMode != 0 || S.Health <= 0) return false;
                 if (S.BattlePending >= 0) return Combat.CanRequestReload;
-                return !Combat.Active && Orphan3CombatController.ReloadAmount(S,
+                return !Combat.Active && !ExplorationReloading && Orphan3CombatController.ReloadAmount(S,
                     Orphan3CombatController.WeaponPool(S.EquippedItem)) > 0;
             }
         }
@@ -289,16 +325,18 @@ namespace SilentHillPort.Orphan3
 
         private bool ReloadOutsideCombat(int pool)
         {
-            if (S.BattlePending >= 0 || Combat.Active || S.PendingMode != 0 || S.Health <= 0) return false;
+            if (ExplorationReloading || S.BattlePending >= 0 || Combat.Active || S.PendingMode != 0 || S.Health <= 0) return false;
             if (Orphan3CombatController.ReloadAmount(S, pool) <= 0)
             {
                 Sound("combat.reload.empty");
                 return false;
             }
+            explorationReloadPool = pool;
+            explorationReloadRemaining = ExplorationReloadDuration;
+            explorationReloadScenario = S.Scenario;
+            explorationReloadWorld = S.World;
+            explorationReloadEquipped = S.EquippedItem;
             Sound("combat.reload.start");
-            Orphan3CombatController.TransferReload(S, pool);
-            Sound("combat.reload.complete", "combat.reload.end");
-            Log("RELOAD " + (pool == 1 ? 72 : 73) + " loaded=" + S.Loaded[pool] + " total=" + S.Counters[pool]);
             return true;
         }
 

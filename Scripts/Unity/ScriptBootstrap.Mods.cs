@@ -156,7 +156,7 @@ namespace SilentHillPort.Unity
                 if (modCatalog != null)
                 {
                     LauncherLabel(new Rect(18, 57, 370, 22), "Installed Packages (" + modCatalog.Entries.Count + ")");
-                    modListScroll = GUI.BeginScrollView(new Rect(18, 80, 366, ModListHeight), modListScroll,
+                    modListScroll = PCGamepadInput.BeginScrollView(new Rect(18, 80, 366, ModListHeight), modListScroll,
                         new Rect(0, 0, 344, Mathf.Max(ModListHeight, modCatalog.Entries.Count * ModRowHeight)));
                     for (int i = 0; i < modCatalog.Entries.Count; i++)
                     {
@@ -176,7 +176,7 @@ namespace SilentHillPort.Unity
                         }
                         GUI.enabled = oldEnabled;
                     }
-                    GUI.EndScrollView();
+                    PCGamepadInput.EndScrollView();
                     if (!hasSelection)
                         LauncherLabel(new Rect(22, 90, 344, 90), "No mods installed. Create a folder under Mods and select Rescan. A missing manifest is generated automatically.", label);
                 }
@@ -187,10 +187,10 @@ namespace SilentHillPort.Unity
                         (!selected.Valid ? "Invalid manifest: " + selected.Error : (selected.Enabled ? "Enabled" : "Disabled") + (selected.Legacy ? " (auto-generated metadata)" : "")) +
                         "\n\n" + selected.Description;
                     float textHeight = Mathf.Max(208, label.CalcHeight(new GUIContent(details), 260));
-                    modDescriptionScroll = GUI.BeginScrollView(new Rect(404, 105, 290, 230), modDescriptionScroll,
+                    modDescriptionScroll = PCGamepadInput.BeginScrollView(new Rect(404, 105, 290, 230), modDescriptionScroll,
                         new Rect(0, 0, 264, textHeight));
                     LauncherLabel(new Rect(0, 0, 260, textHeight), details, label);
-                    GUI.EndScrollView();
+                    PCGamepadInput.EndScrollView();
                 }
                 bool enabled = GUI.enabled;
                 GUI.enabled = enabled && hasSelection && modIndex > 0;

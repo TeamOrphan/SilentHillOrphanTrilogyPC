@@ -5,12 +5,14 @@ namespace SilentHillPort.Unity {
  internal sealed class DialogueSkin {
   readonly Dictionary<string,Texture2D> images;
   readonly NotebookFrame notebook;
+  readonly SeamlessInterfaceFrame seamless;
+  internal void Dispose()=>seamless?.Dispose();
   public bool UsesNotebook => notebook != null && notebook.Available;
-  readonly System.Func<Texture,int> W,H; public DialogueSkin(Dictionary<string,Texture2D> images,System.Func<Texture,int> w,System.Func<Texture,int> h,NotebookFrame notebook=null){this.images=images;W=w;H=h;this.notebook=notebook;}
+  readonly System.Func<Texture,int> W,H; public DialogueSkin(Dictionary<string,Texture2D> images,System.Func<Texture,int> w,System.Func<Texture,int> h,NotebookFrame notebook=null,bool smoothNativeFrame=false){this.images=images;W=w;H=h;this.notebook=notebook;if(smoothNativeFrame&&!UsesNotebook)seamless=new SeamlessInterfaceFrame(images,w,h);}
   static int Setting(GameState state,string key,int fallback)=>state.Settings.TryGetValue(key,out var a)&&a.Length>0?ScriptValue.Int(a[0]):fallback;
   static Color ColorOf(int rgb)=>new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
   public GUIStyle Text(GameState state,bool speaker=false){var s=new GUIStyle(GUI.skin.label){wordWrap=true,fontSize=11,fontStyle=speaker?FontStyle.Bold:FontStyle.Normal,padding=new RectOffset(0,0,0,0)};foreach(var stateStyle in new[]{s.normal,s.hover,s.active,s.focused,s.onNormal,s.onHover,s.onActive,s.onFocused})stateStyle.textColor=Color.black;return s;}
-  public void Frame(Rect r,GameState state){if(UsesNotebook){notebook.Draw(r);return;}var old=GUI.color;GUI.color=InterfacePalette.Tint(ColorOf(Setting(state,"s_0",15393458)));GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;
+  public void Frame(Rect r,GameState state){if(UsesNotebook){notebook.Draw(r);return;}if(seamless!=null&&seamless.Available&&Setting(state,"s_useImageBorders",1)!=0){seamless.Draw(r,(Color32)ColorOf(Setting(state,"s_0",15393458)),false);return;}var old=GUI.color;GUI.color=InterfacePalette.Tint(ColorOf(Setting(state,"s_0",15393458)));GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;
    if(Setting(state,"s_useImageBorders",1)!=0 && images.TryGetValue("corner_top_left",out var tl)&&images.TryGetValue("corner_top_right",out var tr)&&images.TryGetValue("corner_bottom_left",out var bl)&&images.TryGetValue("corner_bottom_right",out var br)&&images.TryGetValue("border_top",out var top)&&images.TryGetValue("border_bottom",out var bottom)&&images.TryGetValue("border_left",out var left)&&images.TryGetValue("border_right",out var right)){
     Tile(top,new Rect(r.x+W(tl),r.y,r.width-W(tl)-W(tr),H(top)),true);
     Tile(bottom,new Rect(r.x+W(bl),r.yMax-H(bottom),r.width-W(bl)-W(br),H(bottom)),true);
@@ -21,6 +23,7 @@ namespace SilentHillPort.Unity {
   }
   public void SymmetricFrame(Rect r,GameState state,bool hovered=false){
    if(UsesNotebook){notebook.Draw(r,true,hovered);return;}
+   if(seamless!=null&&seamless.Available){seamless.Draw(r,hovered?new Color32(219,167,25,255):(Color32)ColorOf(Setting(state,"s_0",15393458)),true);return;}
    var old=GUI.color;GUI.color=hovered?(Color)new Color32(219,167,25,255):InterfacePalette.Tint(ColorOf(Setting(state,"s_0",15393458)));GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;
    if(images.TryGetValue("corner_top_right",out var tr)&&images.TryGetValue("corner_bottom_right",out var br)&&images.TryGetValue("border_right",out var right)&&images.TryGetValue("border_top",out var top)&&images.TryGetValue("border_bottom",out var bottom)){
     // Scale the frame geometry uniformly for compact buttons; never omit borders solely due to size.

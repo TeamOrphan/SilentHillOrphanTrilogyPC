@@ -21,6 +21,12 @@ namespace SilentHillPort.Unity
         public Vector2 blackboardChalkCursorOffset = new Vector2(6f, -5.5f);
         [Header("Orphan 2 puzzle cursor offsets (room pixels)")]
         public Vector2 crayonCursorOffset = Vector2.zero;
+
+        // Normalized top-left image coordinates, fitted to the native inspection bounds.
+        internal static readonly Rect DefaultOpenSafeSource = new Rect(.56f, .12f, .185f, .185f);
+        [Header("Orphan 1 open safe close-up")]
+        [Tooltip("Crop of the solved safe background: X/Y = top-left position, W/H = visible image fraction (0–1). Smaller W/H zooms in. Adjust live during Play Mode; copy the values back after stopping to keep them.")]
+        public Rect openSafeSource = DefaultOpenSafeSource;
         public LocalizationDatabase Localization { get; private set; }
         public ScriptDatabase Database { get; private set; }
         private GameObject session;
@@ -49,12 +55,14 @@ namespace SilentHillPort.Unity
         private void Update()
         {
             if (!selecting) return;
+            PCGamepadInput.Sample(PadContext.Menu, importOpen ? "import" : generalOptionsOpen ? "general:" + generalPage : modManagerOpen ? "mods" : "launcher");
             if (importOpen)
             {
                 UpdateImporter();
                 return;
             }
             var keys = PCKeyboardInput.Read();
+            if (PCGamepadInput.MenuPressed && !modManagerOpen) { if (generalOptionsOpen) GeneralBack(); else OpenGeneralOptions(); return; }
             if (generalOptionsOpen)
             {
                 HandleGeneralOptionsInput(keys);
@@ -86,7 +94,7 @@ namespace SilentHillPort.Unity
             Color old = GUI.color;
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && SelectionEnabled(index);
-            if (GUI.enabled && keyboardSelection && selectionIndex == index)
+            if (GUI.enabled && !PCGamepadInput.Active && keyboardSelection && selectionIndex == index)
                 GUI.color = new Color(1f, 0.72f, 0.38f, 1f);
             ObserveLauncherHover(rect, index);
             bool clicked = LauncherButton(rect, label);
@@ -112,6 +120,13 @@ namespace SilentHillPort.Unity
         }
 
         private void OnGUI()
+        {
+            if (!selecting) return;
+            if (!PCGamepadInput.BeginGUI()) return;
+            try { DrawInputGUI(); } finally { PCGamepadInput.EndGUI(); }
+        }
+
+        private void DrawInputGUI()
         {
             if (!selecting)
                 return;
@@ -152,11 +167,16 @@ namespace SilentHillPort.Unity
                 // Re-read saved configuration at every launch, before any loader
                 // snapshots the resource roots or audio maps.
                 CreateModCatalog().Apply();
+                ControllerPromptAssets.Configure(GameDataRoot);
                 AtmosphereOptions.Reload();
                 ResourceResolver.GraphicsOverridesEnabled = TrilogyPreferences.Graphics(sequel ? 1 : 0);
                 var profile = GameRuntimeBase.Create(root, sequel);
                 Database = ScriptAudit.LoadAndExport(root, profile);
-                Localization = LocalizationDatabase.LoadAndExport(root, PlayerPrefs.GetString(profile.PreferencePrefix + "Language", language), profile);
+                Localization = LocalizationDatabase.LoadAndExport(
+                    root, PlayerPrefs.GetString(profile.PreferencePrefix + "Language", language), profile,
+                    Path.Combine(Application.streamingAssetsPath, "DefaultOverrides"));
+                Localization.PCKeyFormatter = PCKeyBindings.Format;
+                Localization.UseGamepadOverrides = () => PCGamepadInput.Active;
                 if (!sequel)
                 {
                     Debug.Log(BootstrapProbe.Run(root, Database));

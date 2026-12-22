@@ -22,7 +22,7 @@ namespace SilentHillPort.Unity
             if (optionsOpen) return controlsOpen ? "controls:" + controlsPage : "options:" + optionPage;
             if (pauseOpen) return confirmTitle ? "confirm-title" : "pause";
             if (debugMenu) return "debug:" + gameRuntime.IsSequel;
-            if (startMenu) return "title";
+            if (startMenu) return continueConfirmation ? "continue-confirmation" : "title";
             if (preparingRoom || dissolveRemaining > 0 || runtime.Error != null) return null;
             var request = runtime.Scheduler.Host.PendingUI;
             if (request != null && request.Opcode == 25)
@@ -64,7 +64,7 @@ namespace SilentHillPort.Unity
             if (Event.current.type != EventType.Repaint || !GUI.enabled ||
                 drawingKeyboardMenu == null || drawingKeyboardMenu != KeyboardMenuContext()) return false;
             int index = keyboardMenuDrawIndex++;
-            focused = keyboardMenuVisible && index == keyboardMenuIndex;
+            focused = !PCGamepadInput.Active && keyboardMenuVisible && index == keyboardMenuIndex;
             if (!focused || keyboardConfirmFrame != Time.frameCount) return false;
             keyboardConfirmFrame = -1;
             return true;
@@ -111,6 +111,12 @@ namespace SilentHillPort.Unity
             if (keys.Debug && !languageOpen && !startMenu && !optionsOpen && !pauseOpen)
             {
                 debugMenu = !debugMenu;
+                return true;
+            }
+            if(startMenu && continueConfirmation)
+            {
+                if(keys.Escape){continueConfirmation=false;PCGamepadInput.ConsumePointer();}
+                else if(keys.Confirm||keys.Continue)ConfirmContinue();
                 return true;
             }
             if (keys.Escape)
@@ -271,7 +277,7 @@ namespace SilentHillPort.Unity
                 }
                 return true;
             }
-            if (keys.EquipOrUse)
+            if (keys.EquipOrUse || keys.WeaponTrigger)
             {
                 if (KeyboardHudAvailable && target == null)
                 {
@@ -322,10 +328,10 @@ namespace SilentHillPort.Unity
             if (action == null)
             {
                 float scale = DisplayScale;
-                Vector3 mouse = Input.mousePosition;
+                Vector3 mouse = PCGamepadInput.MousePosition;
                 var pos = new Vector2((mouse.x - (Screen.width - 256 * scale) / 2) / scale,
                     (Screen.height - mouse.y - (Screen.height - 256 * scale) / 2) / scale);
-                if (!InsideRoom(pos) || CompactHudHit(pos.x, pos.y, scale)) return;
+                if (!InsideRoom(pos)) return;
                 action = runtime.Objects.AsEnumerable().Reverse().FirstOrDefault(o => Hit(o, ToRoom(pos)));
             }
             if (action == null || !action.Active || !action.Eligible || runtime.HasSlot(action, 32)) return;
@@ -368,12 +374,60 @@ namespace SilentHillPort.Unity
             audioPlayer?.UIHook("ui.inventory.close", "ui.back");
         }
 
+        private RoomRuntime examineReturnRuntime;
+        private RoomObjectState examineReturnTarget;
+        private string examineReturnItemId;
+
+        private void ClearInventoryExamineReturn()
+        {
+            examineReturnRoom = null;
+            examineReturnRuntime = null;
+            examineReturnTarget = null;
+            examineReturnItemId = null;
+        }
+
+        private void RestoreInventoryAfterExamine()
+        {
+            if (examineReturnRoom == null) return;
+            if (!ReferenceEquals(runtime, examineReturnRuntime) || runtime.RoomId != examineReturnRoom ||
+                runtime.Error != null || IsMapView || runtime.Combat.PlayerDead || runtime.DeathInProgress ||
+                (gameRuntime.IsSequel && runtime.Combat.Active))
+            {
+                ClearInventoryExamineReturn();
+                return;
+            }
+            if (runtime.Busy || runtime.Scheduler.Host.PendingUI != null) return;
+
+            // The original room object instance must still be present, active
+            // and eligible. Never retarget a similarly named/reloaded object.
+            var owner = examineReturnTarget;
+            bool targetValid = owner == null || runtime.Objects.Contains(owner) && owner.Active && owner.Eligible;
+            if (!targetValid)
+            {
+                target = null;
+                inventoryOpen = false;
+                ClearInventoryExamineReturn();
+                return;
+            }
+            target = owner;
+            string preferredItem = examineReturnItemId;
+            ClearInventoryExamineReturn();
+            RefreshInventoryItems(preferredItem);
+            inventoryOpen = true;
+            menuRoom = runtime.RoomId;
+            audioPlayer?.UIHook("ui.inventory.return");
+        }
+
         private void ExamineSelectedInventoryItem(bool keyboard = false)
         {
-            if (items.Count == 0) return;
+            if (items.Count == 0 || runtime.Busy || runtime.Error != null) return;
             var item = items[Mathf.Clamp(selectedItem, 0, items.Count - 1)];
+            if (runtime.State.Quantity(item.Id) <= 0) return;
             audioPlayer?.UIHook("ui.inventory.examine");
             examineReturnRoom = runtime.RoomId;
+            examineReturnRuntime = runtime;
+            examineReturnTarget = target;
+            examineReturnItemId = item.Id;
             inventoryOpen = false;
             target = null;
             runtime.ItemAction(item.Id, 9);

@@ -52,6 +52,13 @@ namespace SilentHillPort.Unity
             catch (Exception) { return false; }
         }
 
+        public override bool TryPreview(out string characterKey, out string room)
+        {
+            characterKey=room=null;
+            try { var save=Read(); characterKey=save.variables.FirstOrDefault(x=>x.key=="lg")?.value; room=save.room; return true; }
+            catch(Exception) { return false; }
+        }
+
         public override void Write(RoomRuntime room, ScriptExecutionContext context)
         {
             // The original save operation captures the current room, not the next transition.

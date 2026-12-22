@@ -14,7 +14,9 @@ namespace SilentHillPort.Unity {
   readonly string path; readonly RoomDatabase rooms; readonly ScriptDatabase scripts;
   public Orphan1CheckpointRuntime(string path,RoomDatabase rooms,ScriptDatabase scripts){this.path=path;this.rooms=rooms;this.scripts=scripts;}
   public override bool Exists=>File.Exists(path)||File.Exists(path+".bak");
-  public override bool HasValidCheckpoint(){foreach(string candidate in new[]{path,path+".bak"}){try{if(!File.Exists(candidate))continue;Validate(JsonUtility.FromJson<Save>(File.ReadAllText(candidate)));return true;}catch(Exception){}}return false;}
+  private Save Read(){Exception error=null;foreach(string candidate in new[]{path,path+".bak"}){if(!File.Exists(candidate))continue;try{var save=JsonUtility.FromJson<Save>(File.ReadAllText(candidate));Validate(save);return save;}catch(Exception ex){error=ex;}}throw new InvalidDataException("No readable checkpoint",error);}
+  public override bool HasValidCheckpoint(){try{Read();return true;}catch(Exception){return false;}}
+  public override bool TryPreview(out string characterKey,out string room){characterKey=room=null;try{var s=Read();characterKey=s.variables.FirstOrDefault(x=>x.key=="m5")?.value;room=s.room;return true;}catch(Exception){return false;}}
   public override void Write(RoomRuntime r,ScriptExecutionContext c){
    string destination; bool push=true;
    switch(c.Script.Id){case "9j":destination="p";break;case "bi":destination="1h";break;case "do":destination="1w";break;case "80":destination="2d";break;case "2e":push=false;destination=r.State.Get("m5")=="$1"?"moon_intro":r.State.Get("m5")=="$8"?"karen_intro":throw new InvalidDataException("Unknown scenario checkpoint");break;default:throw new InvalidDataException("Unknown checkpoint script");}
@@ -27,6 +29,6 @@ namespace SilentHillPort.Unity {
    CheckKeys(s.variables.Select(x=>x.key));CheckKeys(s.keys.Select(x=>x.key));CheckKeys(s.items.Select(x=>x.key));CheckKeys(s.settings.Select(x=>x.key));if(s.variables.Any(x=>x.value==null)||s.keys.Any(x=>!scripts.Scripts.ContainsKey(x.value))||s.items.Any(x=>x.count<=0||!scripts.Scripts.ContainsKey(x.key))||s.settings.Any(x=>x.values==null||x.values.Any(v=>v==null||(!v.integer&&v.text==null))))throw new InvalidDataException("Invalid checkpoint values");
   }
   static void CheckKeys(IEnumerable<string> keys){var a=keys.ToArray();if(a.Any(string.IsNullOrEmpty)||a.Distinct(StringComparer.Ordinal).Count()!=a.Length)throw new InvalidDataException("Invalid or duplicate checkpoint keys");}
-  public override void Restore(RoomRuntime r){Exception error=null;foreach(string candidate in new[]{path,path+".bak"}){if(!File.Exists(candidate))continue;Save s;try{s=JsonUtility.FromJson<Save>(File.ReadAllText(candidate));Validate(s);}catch(Exception e){error=e;continue;}foreach(var x in s.variables)r.State.Set(x.key,x.value);foreach(var x in s.keys)r.State.ActionKeys.Add(x.key,x.value);foreach(var x in s.items)r.State.Add(x.key,x.count);foreach(var x in s.settings)r.State.Settings.Add(x.key,x.values.Select(v=>v.integer?(object)v.number:v.text).ToArray());r.History.AddRange(s.history);r.Load(s.room);return;}throw new InvalidDataException("No readable checkpoint",error);}
+  public override void Restore(RoomRuntime r){Save s=Read();foreach(var x in s.variables)r.State.Set(x.key,x.value);foreach(var x in s.keys)r.State.ActionKeys.Add(x.key,x.value);foreach(var x in s.items)r.State.Add(x.key,x.count);foreach(var x in s.settings)r.State.Settings.Add(x.key,x.values.Select(v=>v.integer?(object)v.number:v.text).ToArray());r.History.AddRange(s.history);r.Load(s.room);}
  }
 }

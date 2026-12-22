@@ -223,13 +223,13 @@ namespace SilentHillPort.Unity
                     float scale = art.width / borrowedSelectorBase.width;
                     for (int i = 0; i < 3; i++)
                     {
-                        if (!available[i] || !hits[i].Contains(Event.current.mousePosition)) continue;
+                        if (!available[i] || !hits[i].Contains(PCGamepadInput.Position)) continue;
                         Texture2D t = borrowedSelectorHighlights[i];
                         GUI.DrawTexture(new Rect(hits[i].center.x - t.width * scale / 2,
                             hits[i].center.y - t.height * scale / 2, t.width * scale, t.height * scale), t);
                     }
                     if (hits.Length == 4)
-                        GUI.DrawTexture(hits[3], available[3] && hits[3].Contains(Event.current.mousePosition) ?
+                        GUI.DrawTexture(hits[3], available[3] && hits[3].Contains(PCGamepadInput.Position) ?
                             borrowedMouthSelected : InterfacePalette.TextureFor(borrowedMouth), ScaleMode.ScaleToFit);
                 }
                 finally { GUI.color = old; }

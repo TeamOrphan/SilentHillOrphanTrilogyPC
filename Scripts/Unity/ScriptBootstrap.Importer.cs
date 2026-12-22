@@ -9,6 +9,9 @@ namespace SilentHillPort.Unity
 {
     public sealed partial class ScriptBootstrap
     {
+        // Keep in sync with the release version in README.md.
+        private const string PortVersion = "0.5.5";
+        private const float LauncherVersionFooter = 32f;
         private const int ModsSelectionIndex = 6;
         private const int GeneralOptionsSelectionIndex = 7;
         private const int RefreshSelectionIndex = 8;
@@ -91,18 +94,20 @@ namespace SilentHillPort.Unity
             }
         }
 
-        private static Matrix4x4 FrontEndMatrix(float width, float height)
+        private static Matrix4x4 FrontEndMatrix(float width, float height, float bottomMargin = 0f)
         {
-            float scale = Mathf.Min(1.5f, Mathf.Min(Screen.width / width, Screen.height / height));
+            float availableHeight = Mathf.Max(1f, Screen.height - bottomMargin);
+            float scale = Mathf.Min(1.5f, Mathf.Min(Screen.width / width, availableHeight / height));
+            float top = Mathf.Min((Screen.height - height * scale) / 2f, availableHeight - height * scale);
             return Matrix4x4.TRS(new Vector3((Screen.width - width * scale) / 2f,
-                (Screen.height - height * scale) / 2f, 0), Quaternion.identity, new Vector3(scale, scale, 1));
+                top, 0), Quaternion.identity, new Vector3(scale, scale, 1));
         }
 
         private void DrawGameSelection()
         {
             const float width = 620f, height = 370f;
             Matrix4x4 previous = GUI.matrix;
-            GUI.matrix = FrontEndMatrix(width, height);
+            GUI.matrix = FrontEndMatrix(width, height, LauncherVersionFooter);
             try
             {
                 LauncherPanel(new Rect(0, 0, width, height), "Select Game");
@@ -126,6 +131,44 @@ namespace SilentHillPort.Unity
                 LauncherLabel(new Rect(18, 309, 584, 54), error ?? selectionMessage ?? "Original files are required, even when mods are installed.", label);
             }
             finally { GUI.matrix = previous; }
+            DrawLauncherVersion();
+        }
+
+        private static void DrawLauncherVersion()
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Matrix4x4 previous = GUI.matrix;
+            Color oldColor = GUI.color;
+            Color oldContentColor = GUI.contentColor;
+            try
+            {
+                // Screen space, independent of the centered launcher panel's scale.
+                GUI.matrix = Matrix4x4.identity;
+                GUI.color = Color.white;
+                GUI.contentColor = Color.white;
+                var style = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleRight,
+                    fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height / 55f), 12, 16),
+                    wordWrap = false,
+                    clipping = TextClipping.Clip,
+                    padding = new RectOffset(0, 0, 0, 0)
+                };
+                var content = new GUIContent("Experimental " + PortVersion);
+                float width = Mathf.Min(style.CalcSize(content).x + 2f, Mathf.Max(0f, Screen.width - 24f));
+                var bounds = new Rect(Screen.width - 12f - width, Screen.height - 26f, width, 20f);
+                // A subtle shadow keeps the label readable against the launcher background.
+                style.normal.textColor = Color.black;
+                GUI.Label(new Rect(bounds.x + 1f, bounds.y + 1f, bounds.width, bounds.height), content, style);
+                style.normal.textColor = InterfacePalette.Tint(new Color32(234, 226, 178, 255));
+                GUI.Label(bounds, content, style);
+            }
+            finally
+            {
+                GUI.matrix = previous;
+                GUI.color = oldColor;
+                GUI.contentColor = oldContentColor;
+            }
         }
 
         private void OpenImporter(OriginalGame game)
@@ -198,7 +241,7 @@ namespace SilentHillPort.Unity
             if (importTask == null)
             {
                 // Do not process remapped gameplay keys while entering a path.
-                if (Input.GetKeyDown(KeyCode.Escape)) importOpen = false;
+                if (Input.GetKeyDown(KeyCode.Escape) || PCGamepadInput.BackPressed) importOpen = false;
                 return;
             }
             if (!importTask.IsCompleted) return;
@@ -260,7 +303,7 @@ namespace SilentHillPort.Unity
                 string[] folders = browseFolders;
                 string[] jars = browseJars;
                 const float rowHeight = 28f;
-                browseScroll = GUI.BeginScrollView(new Rect(18, 145, 684, 240), browseScroll,
+                browseScroll = PCGamepadInput.BeginScrollView(new Rect(18, 145, 684, 240), browseScroll,
                     new Rect(0, 0, 660, Mathf.Max(240, (folders.Length + jars.Length) * rowHeight)));
                 var rowStyle = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip };
                 int row = 0;
@@ -275,7 +318,7 @@ namespace SilentHillPort.Unity
                     if (LauncherButton(new Rect(0, row++ * rowHeight, 660, 26), Path.GetFileName(jar), rowStyle)) importPath = jar;
                     GUI.color = old;
                 }
-                GUI.EndScrollView();
+                PCGamepadInput.EndScrollView();
                 if (folders.Length == 0 && jars.Length == 0)
                     LauncherLabel(new Rect(22, 151, 650, 30), "No folders or JAR files here.");
                 GUI.enabled = enabled;

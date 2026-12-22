@@ -52,6 +52,8 @@ namespace SilentHillPort.Orphan3
         {
             private readonly Orphan3GameState saved = new Orphan3GameState();
             public int[] Narratives { get; }
+            public int Scenario => saved.Scenario;
+            public int Area => saved.Area;
             internal Snapshot(BinaryReader reader)
             {
                 saved.Scenario = reader.ReadInt32(); saved.World = reader.ReadInt32(); saved.Layout = reader.ReadInt32();
@@ -96,13 +98,18 @@ namespace SilentHillPort.Orphan3
                     throw new InvalidDataException("Invalid Orphan 3 checkpoint state.");
             }
 
-            public void Apply(Orphan3GameState s, Orphan3ClassTables tables)
+            public void ValidateLocation(Orphan3ClassTables tables)
             {
                 string key = saved.Layout == 1 ? "b" : saved.Layout == 2 ? "c" : "d";
                 if (!Orphan3Exploration.TryLocate(tables.Matrix("k." + key + ".[[B"), saved.Area, out _, out _))
                     throw new InvalidDataException("Checkpoint corridor anchor is invalid.");
                 if (Narratives.Any(i => i >= tables.Array("GameMidlet.a.[[[I").Length))
                     throw new InvalidDataException("Checkpoint narrative is invalid.");
+            }
+
+            public void Apply(Orphan3GameState s, Orphan3ClassTables tables)
+            {
+                ValidateLocation(tables);
                 s.Scenario = saved.Scenario; s.World = saved.World; s.Layout = saved.Layout;
                 s.Area = saved.Area; s.Facing = saved.Facing; s.Event = saved.Event;
                 s.Health = saved.Health; s.EquippedItem = saved.EquippedItem; s.NativeCue = saved.NativeCue;

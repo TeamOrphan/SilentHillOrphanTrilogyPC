@@ -37,7 +37,12 @@ namespace SilentHillPort.Unity {
       int value = ScriptValue.Int(runtime.State.Get(key));
       return value > 0 ? value : fallback;
   }
-  private float DisplayScale => Mathf.Min(Screen.width / (gameRuntime.IsSequel ? 392f : 256f), Screen.height / 256f);
+  // Reserve both HUD wings before fitting the central canvas. Narrow windows
+  // scale the complete layout instead of moving the controls over the room.
+  private const float MinimumHudWing = 68f;
+  private const float SideHudLayoutWidth = 256f + 2f * MinimumHudWing;
+  private float DisplayScale => Mathf.Min(Screen.width / (gameRuntime.IsSequel || sideHud != null ? SideHudLayoutWidth : 256f), Screen.height / 256f);
+  private float HudWing(float scale) => Mathf.Max(MinimumHudWing, (Screen.width / scale - 256f) / 2f);
   private bool FullSequelScene
   {
       get
@@ -234,7 +239,7 @@ namespace SilentHillPort.Unity {
   Texture2D Replacement(string path,Texture2D original){if(!replacementGraphics)return original;foreach(var candidate in ResourceResolver.Candidates(resourceRoot,Path.GetRelativePath(resourceRoot,path))){if(candidate==path)break;if(!File.Exists(candidate))continue;var t=new Texture2D(2,2,TextureFormat.RGBA32,false);try{if(t.LoadImage(File.ReadAllBytes(candidate))){logicalSizes[t]=new Vector2Int(original.width,original.height);t.filterMode=FilterMode.Bilinear;t.wrapMode=TextureWrapMode.Clamp;Destroy(original);return t;}}catch(Exception e){Debug.LogWarning(e.Message);}Destroy(t);}return original;}
   Texture2D sideHud, sequelLeftHud, sequelRightHud, titleDoll, titleLogo; bool cursorOverAction; float dissolveRemaining; bool preparingRoom; List<RoomObjectState> entryVisuals; const float DissolveDuration=0.30f; DialogueSkin dialogueSkin; RoomRuntime runtime; GameAudio audioPlayer; RoomDatabase debugRooms; ScriptDatabase debugScripts; bool debugMenu,startMenu,canContinue; bool audioOptions; bool optionsOpen,pauseOpen,confirmTitle; bool languageOpen,firstLanguage; float masterVolume=1; bool fullscreen; CheckpointStore saves; string saveError; LocalizationDatabase lan; AuditLog audit; StreamWriter trace; readonly Dictionary<string,Texture2D> images=new Dictionary<string,Texture2D>(StringComparer.Ordinal); readonly Dictionary<string,Vector2Int> anchors=new Dictionary<string,Vector2Int>(StringComparer.Ordinal); Texture2D white; double carry; string lastSnapshot; bool ready; RoomObjectState target,focus; bool inventoryOpen; string examineReturnRoom; int selectedItem,inventoryPage; string targetName, menuRoom; Vector2 inventoryScroll, dialogueScroll, clickOrigin, selectorCenter; long dialogueId=-1; readonly List<ItemView> items=new List<ItemView>();
   sealed class ItemView {public string Id,Name,Graphic;public int Quantity;public bool Special;}
-  public void Initialize(string root,RoomDatabase rooms,ScriptDatabase scripts,LocalizationDatabase localization,GameRuntimeBase profile=null){gameRuntime=profile??new Orphan1GameRuntime();resourceRoot=root;LoadWorldMap();replacementGraphics=TrilogyPreferences.Graphics(gameRuntime.IsSequel ? 1 : 0);debugRooms=rooms;debugScripts=scripts;lan=localization;lan.PCKeyFormatter=PCKeyBindings.Format;audit=new AuditLog(root,"runtime",gameRuntime);trace=new StreamWriter(Path.Combine(audit.DirectoryPath,"room_trace.txt"),false){AutoFlush=true};if(gameRuntime.IsSequel){try{paletteDatabase=new Orphan2PaletteDatabase(root,s=>trace.WriteLine(s));}catch(Exception ex){trace.WriteLine("PALETTE unavailable: "+ex.Message);Debug.LogWarning("Orphan 2 palette data unavailable: "+ex.Message);}}var gfx=new AuditLog(root,"graphics",gameRuntime);var rows=new List<string>();var errors=new List<string>();foreach(var p in Directory.GetFiles(Path.Combine(root,gameRuntime.ResourceFolder,"gfx","transform0"),"*.png").OrderBy(x=>x,StringComparer.Ordinal)){var t=new Texture2D(2,2,TextureFormat.RGBA32,false);var bytes=File.ReadAllBytes(p);if(!t.LoadImage(bytes)){Destroy(t);errors.Add(p);continue;}t.filterMode=FilterMode.Point;t.wrapMode=TextureWrapMode.Clamp;string id=Path.GetFileNameWithoutExtension(p);t=Replacement(p,t);if(!logicalSizes.ContainsKey(t))paletteDatabase?.Register(id,bytes);images.Add(id,t);var anchor=ReadAnchor(bytes);anchors.Add(id,anchor);rows.Add("{\"id\":"+ScriptValue.Json(id)+",\"width\":"+W(t)+",\"height\":"+H(t)+",\"anchorX\":"+anchor.x+",\"anchorY\":"+anchor.y+"}");}gfx.Write("database.json","["+string.Join(",\n",rows)+"]");foreach(var d in rooms.Rooms.Values)foreach(var o in d.Objects)if(o.Graphic!=null&&!images.ContainsKey(ScriptValue.Str(o.Graphic)))errors.Add(d.Id+":"+o.Index+" missing graphic "+o.Graphic);gfx.Write("errors.txt",string.Join("\n",errors));gfx.Write("summary.txt","Images: "+images.Count+"\nErrors: "+errors.Count);LoadSideHud(root);if(gameRuntime.IsSequel){LoadTemporaryHudIcons(root);LoadSequelInteractionIcons(root);}else LoadEnhancedCombatResources(root);LoadBorrowedSelector();titleDoll=LoadTitleGraphic(root,"splash.png");titleLogo=LoadTitleGraphic(root,"menu_logo.png");white=Texture2D.whiteTexture;LoadBorrowedNotebook();dialogueSkin=new DialogueSkin(images,W,H,borrowedNotebook);runtime=gameRuntime.CreateRoom(rooms,scripts,lan,s=>trace.WriteLine(s));saves=gameRuntime.CreateCheckpoint(root,rooms,scripts);BindSave(runtime,false);audioPlayer=gameObject.AddComponent<GameAudio>();audioPlayer.Initialize(root,s=>trace.WriteLine(s),gameRuntime);audioPlayer.Replacements=PlayerPrefs.GetInt(gameRuntime.PreferencePrefix+"AudioReplacement",1)!=0;audioPlayer.MusicVolume=PlayerPrefs.GetFloat(gameRuntime.PreferencePrefix+"Music",1);audioPlayer.AmbienceVolume=PlayerPrefs.GetFloat(gameRuntime.PreferencePrefix+"Ambience",1);audioPlayer.EffectsVolume=PlayerPrefs.GetFloat(gameRuntime.PreferencePrefix+"Effects",1);audioPlayer.VoiceVolume=PlayerPrefs.GetFloat(gameRuntime.PreferencePrefix+"Voice",1);audioPlayer.VoiceEnabled=PlayerPrefs.GetInt(gameRuntime.PreferencePrefix+"VoiceEnabled",1)!=0;audioPlayer.PreloadMusic();runtime.Effects=audioPlayer.Handle;runtime.AudioHook=audioPlayer.Hook;runtime.Load("setup");ready=true;startMenu=true;firstLanguage=!PlayerPrefs.HasKey(gameRuntime.PreferencePrefix+"Language")||PlayerPrefs.GetString(gameRuntime.PreferencePrefix+"Language")!=lan.Language;languageOpen=firstLanguage;canContinue=saves.HasValidCheckpoint();masterVolume=Mathf.Clamp01(PlayerPrefs.GetFloat(gameRuntime.PreferencePrefix+"Volume",1));fullscreen=PlayerPrefs.GetInt(gameRuntime.PreferencePrefix+"Fullscreen",Screen.fullScreen?1:0)!=0;AudioListener.volume=masterVolume;Screen.fullScreen=fullscreen;}
+  public void Initialize(string root,RoomDatabase rooms,ScriptDatabase scripts,LocalizationDatabase localization,GameRuntimeBase profile=null){gameRuntime=profile??new Orphan1GameRuntime();resourceRoot=root;LoadWorldMap();replacementGraphics=TrilogyPreferences.Graphics(gameRuntime.IsSequel ? 1 : 0);debugRooms=rooms;debugScripts=scripts;lan=localization;lan.PCKeyFormatter=PCKeyBindings.Format;audit=new AuditLog(root,"runtime",gameRuntime);trace=new StreamWriter(Path.Combine(audit.DirectoryPath,"room_trace.txt"),false){AutoFlush=true};if(gameRuntime.IsSequel){try{paletteDatabase=new Orphan2PaletteDatabase(root,s=>trace.WriteLine(s));}catch(Exception ex){trace.WriteLine("PALETTE unavailable: "+ex.Message);Debug.LogWarning("Orphan 2 palette data unavailable: "+ex.Message);}}var gfx=new AuditLog(root,"graphics",gameRuntime);var rows=new List<string>();var errors=new List<string>();foreach(var p in Directory.GetFiles(Path.Combine(root,gameRuntime.ResourceFolder,"gfx","transform0"),"*.png").OrderBy(x=>x,StringComparer.Ordinal)){var t=new Texture2D(2,2,TextureFormat.RGBA32,false);var bytes=File.ReadAllBytes(p);if(!t.LoadImage(bytes)){Destroy(t);errors.Add(p);continue;}t.filterMode=FilterMode.Point;t.wrapMode=TextureWrapMode.Clamp;string id=Path.GetFileNameWithoutExtension(p);t=Replacement(p,t);if(!logicalSizes.ContainsKey(t))paletteDatabase?.Register(id,bytes);images.Add(id,t);var anchor=ReadAnchor(bytes);anchors.Add(id,anchor);rows.Add("{\"id\":"+ScriptValue.Json(id)+",\"width\":"+W(t)+",\"height\":"+H(t)+",\"anchorX\":"+anchor.x+",\"anchorY\":"+anchor.y+"}");}gfx.Write("database.json","["+string.Join(",\n",rows)+"]");foreach(var d in rooms.Rooms.Values)foreach(var o in d.Objects)if(o.Graphic!=null&&!images.ContainsKey(ScriptValue.Str(o.Graphic)))errors.Add(d.Id+":"+o.Index+" missing graphic "+o.Graphic);gfx.Write("errors.txt",string.Join("\n",errors));gfx.Write("summary.txt","Images: "+images.Count+"\nErrors: "+errors.Count);LoadSideHud(root);if(gameRuntime.IsSequel){LoadTemporaryHudIcons(root);LoadSequelInteractionIcons(root);}else LoadEnhancedCombatResources(root);LoadBorrowedSelector();titleDoll=LoadTitleGraphic(root,"splash.png");titleLogo=LoadTitleGraphic(root,"menu_logo.png");white=Texture2D.whiteTexture;LoadBorrowedNotebook();dialogueSkin=new DialogueSkin(images,W,H,borrowedNotebook,gameRuntime.IsSequel);runtime=gameRuntime.CreateRoom(rooms,scripts,lan,s=>trace.WriteLine(s));saves=gameRuntime.CreateCheckpoint(root,rooms,scripts);BindSave(runtime,false);audioPlayer=gameObject.AddComponent<GameAudio>();audioPlayer.Initialize(root,s=>trace.WriteLine(s),gameRuntime);audioPlayer.Replacements=PlayerPrefs.GetInt(gameRuntime.PreferencePrefix+"AudioReplacement",1)!=0;audioPlayer.MusicVolume=PlayerPrefs.GetFloat(gameRuntime.PreferencePrefix+"Music",1);audioPlayer.AmbienceVolume=PlayerPrefs.GetFloat(gameRuntime.PreferencePrefix+"Ambience",1);audioPlayer.EffectsVolume=PlayerPrefs.GetFloat(gameRuntime.PreferencePrefix+"Effects",1);audioPlayer.VoiceVolume=PlayerPrefs.GetFloat(gameRuntime.PreferencePrefix+"Voice",1);audioPlayer.VoiceEnabled=PlayerPrefs.GetInt(gameRuntime.PreferencePrefix+"VoiceEnabled",1)!=0;audioPlayer.PreloadMusic();runtime.Effects=audioPlayer.Handle;runtime.AudioHook=audioPlayer.Hook;runtime.Load("setup");ready=true;startMenu=true;firstLanguage=!PlayerPrefs.HasKey(gameRuntime.PreferencePrefix+"Language")||PlayerPrefs.GetString(gameRuntime.PreferencePrefix+"Language")!=lan.Language;languageOpen=firstLanguage;canContinue=saves.HasValidCheckpoint();masterVolume=Mathf.Clamp01(PlayerPrefs.GetFloat(gameRuntime.PreferencePrefix+"Volume",1));fullscreen=PlayerPrefs.GetInt(gameRuntime.PreferencePrefix+"Fullscreen",Screen.fullScreen?1:0)!=0;AudioListener.volume=masterVolume;Screen.fullScreen=fullscreen;}
   private readonly WorldPresentationState presentationWorld = new WorldPresentationState();
   private RoomRuntime worldOwner;
   private string loggedWorldRoom, loggedWorld;
@@ -283,8 +288,22 @@ namespace SilentHillPort.Unity {
       }
   }
 
+  private bool lastControllerTutorial;
+  private string lastControllerFamily;
   void Update()
   {
+      if (runtime == null) return;
+      string menuContext = KeyboardMenuContext();
+      PadContext padContext = startMenu && continueConfirmation ? PadContext.Confirmation : menuContext != null || pauseOpen || optionsOpen || startMenu || debugMenu || languageOpen ? PadContext.Menu :
+          runtime.Scheduler.Host.PendingUI != null ? PadContext.Dialogue : inventoryOpen ? PadContext.Inventory : IsMapView ? PadContext.Map :
+          runtime.Combat.Active ? PadContext.Combat : target != null ? PadContext.Interaction : IsSequelPuzzle || PuzzleExitScript() != null || runtime.RoomId == "gatePuzzle" ? PadContext.Puzzle : PadContext.Explore;
+      PCGamepadInput.Sample(padContext, padContext==PadContext.Puzzle ? PuzzleView : menuContext);
+      if (lastControllerTutorial != PCGamepadInput.Active || lastControllerFamily != ControllerPromptAssets.Family)
+      {
+          lastControllerTutorial = PCGamepadInput.Active; lastControllerFamily = ControllerPromptAssets.Family;
+          runtime.Scheduler.Host.RefreshLanguage();
+      }
+      if (PCGamepadInput.MenuPressed && !startMenu && !optionsOpen && !languageOpen && !debugMenu) { pauseOpen = !pauseOpen; PCGamepadInput.ConsumePointer(); return; }
       var keys = PCKeyboardInput.Read();
       bool keyboardOwned = HandleGlobalKeyboard(keys);
       audioPlayer?.World(startMenu ? "menu" : WorldKey());
@@ -319,24 +338,25 @@ namespace SilentHillPort.Unity {
           audioPlayer?.SetPaused(true);
           return;
       }
-      bool cancelledAim = !keyboardOwned && Input.GetMouseButtonDown(1) && runtime.Combat.TryCancelAim();
+      bool cancelledAim = !keyboardOwned && PCGamepadInput.MouseDown(1) && runtime.Combat.TryCancelAim();
       if (runtime.Combat.Active && !cancelledAim)
       {
           float cs = DisplayScale;
-          var mp = Input.mousePosition;
+          var mp = PCGamepadInput.MousePosition;
           float ax = (mp.x - (Screen.width - 256 * cs) / 2) / cs;
           float ay = (Screen.height - mp.y - (Screen.height - 256 * cs) / 2) / cs;
           runtime.Combat.TargetTest = CombatTargetHit;
           bool valid = !inventoryOpen && !runtime.ForegroundBusy && !preparingRoom &&
-              ax >= 0 && ax < 256 && ay >= 0 && ay < 256 && !CompactHudHit(ax, ay, cs);
+              ax >= 0 && ax < 256 && ay >= 0 && ay < 256;
           var roomAim = ToRoom(new Vector2(ax, ay));
-          runtime.Combat.Input((int)roomAim.x, (int)roomAim.y,
-              valid && InsideRoom(new Vector2(ax, ay)), !keyboardOwned && Input.GetMouseButtonDown(0));
+          bool inRoom = valid && InsideRoom(new Vector2(ax, ay));
+          runtime.Combat.Input((int)roomAim.x, (int)roomAim.y, inRoom, !keyboardOwned && PCGamepadInput.MouseDown(0));
+          if (PCGamepadInput.Active && inRoom && PCGamepadInput.MouseDown(0)) PCGamepadInput.ConsumePointer();
       }
       if (!keyboardOwned && !cancelledAim)
       {
-          if (gameRuntime.IsSequel) HandleSequelMouseReload();
-          else if (Input.GetMouseButtonDown(1) && target == null && !inventoryOpen &&
+          if (gameRuntime.IsSequel && !PCGamepadInput.Active) HandleSequelMouseReload();
+          else if (!PCGamepadInput.Active && PCGamepadInput.MouseDown(1) && target == null && !inventoryOpen &&
               !preparingRoom && !runtime.ForegroundBusy && !IsMapView)
               runtime.Combat.RequestReload();
       }
@@ -358,7 +378,7 @@ namespace SilentHillPort.Unity {
        ReturnToTitle();
        return;
    }
-   if((runtime.RoomId=="game_end"||gameRuntime.IsSequel&&runtime.RoomId=="endGame")&&runtime.PresentationReady&&!runtime.ForegroundBusy&&runtime.Error==null){ReturnToTitle();audioPlayer?.UIHook("story.ending");return;}if(examineReturnRoom!=null&&IsDocumentReaction(runtime.Scheduler.Host.PendingUI))examineReturnRoom=null;if(before!=runtime.RoomId){examineReturnRoom=null;entryVisuals=null;preparingRoom=true;dissolveRemaining=0;target=focus=null;inventoryOpen=false;return;}if(preparingRoom){var entryRequest=runtime.Scheduler.Host.PendingUI;if(runtime.PresentationReady||runtime.DeathInProgress||entryRequest!=null&&entryRequest.Opcode!=55){entryVisuals=runtime.PresentationReady||runtime.DeathInProgress?null:runtime.PreviewEntryVisuals();preparingRoom=false;dissolveRemaining=DissolveDuration;}}if(runtime.PresentationReady)entryVisuals=null;else if(entryVisuals!=null&&runtime.Scheduler.Host.PendingUI!=null)entryVisuals=runtime.PreviewEntryVisuals();if(examineReturnRoom!=null&&!runtime.Busy&&runtime.Scheduler.Host.PendingUI==null&&runtime.Error==null){if(runtime.RoomId==examineReturnRoom&&!IsMapView){inventoryOpen=true;menuRoom=runtime.RoomId;audioPlayer?.UIHook("ui.inventory.return");}examineReturnRoom=null;}if(runtime.ForegroundBusy||IsMapView||menuRoom!=runtime.RoomId){target=null;inventoryOpen=false;if(menuRoom!=runtime.RoomId)focus=null;}string snapshot=runtime.State.Snapshot();if(suspendedMapRoom==null&&snapshot!=lastSnapshot){audit.Write("room_state.json",snapshot);lastSnapshot=snapshot;}if(runtime.Error!=null){audit.Write("room_error.txt",runtime.Error);Debug.LogError(runtime.Error);ready=false;}}
+   if((runtime.RoomId=="game_end"||gameRuntime.IsSequel&&runtime.RoomId=="endGame")&&runtime.PresentationReady&&!runtime.ForegroundBusy&&runtime.Error==null){ReturnToTitle();audioPlayer?.UIHook("story.ending");return;}if(examineReturnRoom!=null&&IsDocumentReaction(runtime.Scheduler.Host.PendingUI))ClearInventoryExamineReturn();if(before!=runtime.RoomId){ClearInventoryExamineReturn();entryVisuals=null;preparingRoom=true;dissolveRemaining=0;target=focus=null;inventoryOpen=false;return;}if(preparingRoom){var entryRequest=runtime.Scheduler.Host.PendingUI;if(runtime.PresentationReady||runtime.DeathInProgress||entryRequest!=null&&entryRequest.Opcode!=55){entryVisuals=runtime.PresentationReady||runtime.DeathInProgress?null:runtime.PreviewEntryVisuals();preparingRoom=false;dissolveRemaining=DissolveDuration;}}if(runtime.PresentationReady)entryVisuals=null;else if(entryVisuals!=null&&runtime.Scheduler.Host.PendingUI!=null)entryVisuals=runtime.PreviewEntryVisuals();RestoreInventoryAfterExamine();if(runtime.ForegroundBusy||IsMapView||menuRoom!=runtime.RoomId){target=null;inventoryOpen=false;if(menuRoom!=runtime.RoomId&&runtime.RoomId!="puzzleNamePlate")focus=null;}string snapshot=runtime.State.Snapshot();if(suspendedMapRoom==null&&snapshot!=lastSnapshot){audit.Write("room_state.json",snapshot);lastSnapshot=snapshot;}if(runtime.Error!=null){audit.Write("room_error.txt",runtime.Error);Debug.LogError(runtime.Error);ready=false;}}
   void BindSave(RoomRuntime r,bool debug){ApplyEnhancedCombatSettings(r);r.Checkpoint=c=>{if(!saves.SupportsSaving){trace.WriteLine("Checkpoint not implemented: "+c.Script.Id);return;}try{if(debug)audit.Write("debug_checkpoint.json",r.State.Snapshot());else{saves.Write(r,c);audioPlayer?.Hook("save.checkpoint");trace.WriteLine("CHECKPOINT saved "+c.Script.Id);}}catch(Exception ex){audioPlayer?.Hook("save.fail");trace.WriteLine("CHECKPOINT FAILED "+ex);Debug.LogException(ex);r.ShowNotice(T("Checkpoint could not be saved."));}};}
   string T(string key)=>PCInterfaceLocalization.Resolve(lan.Language,key);
   void MenuPanel(string title){dialogueSkin.SymmetricFrame(new Rect(8,8,240,240),runtime.State);var style=dialogueSkin.Text(runtime.State,true);style.alignment=TextAnchor.MiddleCenter;GUI.Label(new Rect(16,18,224,24),T(title),style);}
@@ -399,6 +419,7 @@ namespace SilentHillPort.Unity {
 
   void DrawStartMenu()
   {
+      if(continueConfirmation){DrawContinueConfirmation();return;}
       float buttonOffset = gameRuntime.IsSequel ? 14f : 0f;
       if (titleLogo != null)
       {
@@ -422,7 +443,65 @@ namespace SilentHillPort.Unity {
       GUI.enabled = previousEnabled;
       if (continueClicked)
       {
-          try
+          OpenContinueConfirmation();
+          return;
+      }
+      if (ActionButton(new Rect(58, 100 + buttonOffset, 140, 24), T("New Game")))
+      {
+          startMenu = false;
+          entryVisuals = null;
+          preparingRoom = true;
+          saveError = null;
+      }
+      if (ActionButton(new Rect(58, 130 + buttonOffset, 140, 24), T("Options"))) optionsOpen = true;
+      if (ActionButton(new Rect(58, 160 + buttonOffset, 140, 24), T("Quit"))) GetComponentInParent<ScriptBootstrap>().ReturnToSelection();
+      var note = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, wordWrap = true, fontSize = 10 };
+      note.normal.textColor = Color.white;
+      GUI.Label(new Rect(24, 196 + buttonOffset, 208, 54 - buttonOffset), T(saveError) ??
+          (canContinue ? T("New Game replaces the checkpoint only when a new checkpoint is reached.") : T("No valid checkpoint available.")), note);
+  }
+
+  bool continueConfirmation;
+  string continueCharacter, continueRoom;
+  void OpenContinueConfirmation()
+  {
+      if(!saves.TryPreview(out var key,out continueRoom))
+      {
+          canContinue=false;saveError="Unable to load checkpoint. New Game is available.";
+          audioPlayer?.UIHook("load.fail");return;
+      }
+      try { continueCharacter=string.IsNullOrEmpty(key)||key=="0" ? T("Unknown") : Resolve(key); }
+      catch(Exception) { continueCharacter=T("Unknown"); }
+      if(string.IsNullOrEmpty(continueCharacter))continueCharacter=T("Unknown");
+      continueConfirmation=true;
+      PCGamepadInput.ConsumePointer();
+  }
+  void DrawContinueConfirmation()
+  {
+      dialogueSkin.Frame(new Rect(8,60,240,136),runtime.State);
+      var header=dialogueSkin.Text(runtime.State,true);
+      header.alignment=TextAnchor.MiddleCenter;
+      GUI.Label(new Rect(28,69,200,22),T("Continue checkpoint?"),header);
+      var style=dialogueSkin.Text(runtime.State);
+      style.alignment=TextAnchor.MiddleCenter;
+      GUI.Label(new Rect(28,97,200,24),T("Character: ")+continueCharacter,style);
+      GUI.Label(new Rect(28,124,200,24),T("Room: ")+continueRoom,style);
+      if(PCGamepadInput.Active)
+      {
+          PCGamepadInput.Prompt(new Rect(22,158,104,26),PadGlyph.East,T("Cancel"),style);
+          PCGamepadInput.Prompt(new Rect(130,158,104,26),PadGlyph.South,T("Continue"),style);
+      }
+      else
+      {
+          if(ActionButton(new Rect(22,158,104,26),T("Cancel")))continueConfirmation=false;
+          else if(ActionButton(new Rect(130,158,104,26),T("Continue")))ConfirmContinue();
+      }
+  }
+  void ConfirmContinue()
+  {
+      continueConfirmation=false;
+      PCGamepadInput.ConsumePointer();
+      try
           {
               var next = gameRuntime.CreateRoom(debugRooms, debugScripts, lan, s => trace.WriteLine(s));
               saves.Restore(next);
@@ -448,20 +527,6 @@ namespace SilentHillPort.Unity {
               trace.WriteLine("RESTORE FAILED " + ex);
               Debug.LogException(ex);
           }
-      }
-      if (ActionButton(new Rect(58, 100 + buttonOffset, 140, 24), T("New Game")))
-      {
-          startMenu = false;
-          entryVisuals = null;
-          preparingRoom = true;
-          saveError = null;
-      }
-      if (ActionButton(new Rect(58, 130 + buttonOffset, 140, 24), T("Options"))) optionsOpen = true;
-      if (ActionButton(new Rect(58, 160 + buttonOffset, 140, 24), T("Quit"))) GetComponentInParent<ScriptBootstrap>().ReturnToSelection();
-      var note = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, wordWrap = true, fontSize = 10 };
-      note.normal.textColor = Color.white;
-      GUI.Label(new Rect(24, 196 + buttonOffset, 208, 54 - buttonOffset), T(saveError) ??
-          (canContinue ? T("New Game replaces the checkpoint only when a new checkpoint is reached.") : T("No valid checkpoint available.")), note);
   }
 
   void SavePreferences(){PlayerPrefs.SetFloat(gameRuntime.PreferencePrefix+"Voice",audioPlayer.VoiceVolume);PlayerPrefs.SetInt(gameRuntime.PreferencePrefix+"VoiceEnabled",audioPlayer.VoiceEnabled?1:0);PlayerPrefs.SetFloat(gameRuntime.PreferencePrefix+"Music",audioPlayer.MusicVolume);PlayerPrefs.SetFloat(gameRuntime.PreferencePrefix+"Ambience",audioPlayer.AmbienceVolume);PlayerPrefs.SetFloat(gameRuntime.PreferencePrefix+"Effects",audioPlayer.EffectsVolume);PlayerPrefs.SetInt(gameRuntime.PreferencePrefix+"AudioReplacement",audioPlayer.ReplacementPreference?1:0);PlayerPrefs.SetFloat(gameRuntime.PreferencePrefix+"Volume",masterVolume);PlayerPrefs.SetInt(gameRuntime.PreferencePrefix+"Fullscreen",fullscreen?1:0);PlayerPrefs.Save();}
@@ -471,7 +536,7 @@ namespace SilentHillPort.Unity {
   void DrawLanguageMenu(){MenuPanel(firstLanguage?"Language / Sprache / Idioma": "Language");for(int i=0;i<LanguageIds.Length;i++){string id=LanguageIds[i];bool enabled=GUI.enabled;GUI.enabled=enabled&&lan.HasLanguage(id);bool clicked=ActionButton(new Rect(28,46+i*25,200,22),new GUIContent(LanguageNames[i]+(id==lan.Language?" *":"")),"ui.language.change");GUI.enabled=enabled;if(clicked&&lan.SelectLanguage(id)){runtime.Scheduler.Host.RefreshLanguage();foreach(var item in items)item.Name=Resolve(runtime.Query(item.Id,1,item.Id));PlayerPrefs.SetString(gameRuntime.PreferencePrefix+"Language",id);PlayerPrefs.Save();firstLanguage=false;languageOpen=false;return;}}if(!firstLanguage&&ActionButton(new Rect(28,207,200,24),T("Back")))languageOpen=false;}
   float VolumeRow(string key,float value,int y){var style=dialogueSkin.Text(runtime.State);GUI.Label(new Rect(24,y,140,20),T(key)+" "+Mathf.RoundToInt(value*100)+"%",style);if(ActionButton(new Rect(166,y,30,20),"-"))value=Mathf.Max(0,value-.1f);if(ActionButton(new Rect(198,y,30,20),"+"))value=Mathf.Min(1,value+.1f);return value;}
   void DrawPause(){MenuPanel(confirmTitle?T("Return to title?"):T("Paused"));if(confirmTitle){GUI.Label(new Rect(24,54,208,58),T("Progress since the last checkpoint will be lost."),dialogueSkin.Text(runtime.State));if(ActionButton(new Rect(28,122,200,28),T("Return to title")))ReturnToTitle();if(ActionButton(new Rect(28,162,200,28),T("Cancel")))confirmTitle=false;return;}if(ActionButton(new Rect(28,58,200,30),T("Resume")))pauseOpen=false;if(ActionButton(new Rect(28,98,200,30),T("Options")))optionsOpen=true;if(ActionButton(new Rect(28,138,200,30),T("Return to title")))confirmTitle=true;}
-  void ReturnToTitle(){CloseControls();SetOptionPage(0);if(suspendedMapRoom!=null)CloseSequelMap();presentationWorld.Reset();var next=gameRuntime.CreateRoom(debugRooms,debugScripts,lan,s=>trace.WriteLine(s));next.Load("setup");runtime.Scheduler.Cancel();audioPlayer.Stop();runtime=next;BindSave(runtime,false);runtime.Effects=audioPlayer.Handle;runtime.AudioHook=audioPlayer.Hook;entryVisuals=null;preparingRoom=false;dissolveRemaining=0;target=focus=null;inventoryOpen=false;examineReturnRoom=null;items.Clear();menuRoom=null;dialogueId=-1;dialogueScroll=inventoryScroll=Vector2.zero;carry=0;lastSnapshot=null;ready=true;pauseOpen=confirmTitle=optionsOpen=debugMenu=false;startMenu=true;saveError=null;canContinue=saves.HasValidCheckpoint();}
+  void ReturnToTitle(){continueConfirmation=false;CloseControls();SetOptionPage(0);if(suspendedMapRoom!=null)CloseSequelMap();presentationWorld.Reset();var next=gameRuntime.CreateRoom(debugRooms,debugScripts,lan,s=>trace.WriteLine(s));next.Load("setup");runtime.Scheduler.Cancel();audioPlayer.Stop();runtime=next;BindSave(runtime,false);runtime.Effects=audioPlayer.Handle;runtime.AudioHook=audioPlayer.Hook;entryVisuals=null;preparingRoom=false;dissolveRemaining=0;target=focus=null;inventoryOpen=false;ClearInventoryExamineReturn();items.Clear();menuRoom=null;dialogueId=-1;dialogueScroll=inventoryScroll=Vector2.zero;carry=0;lastSnapshot=null;ready=true;pauseOpen=confirmTitle=optionsOpen=debugMenu=false;startMenu=true;saveError=null;canContinue=saves.HasValidCheckpoint();}
   void DrawDebugMenu()
   {
       int game = gameRuntime.IsSequel ? 1 : 0;
@@ -509,7 +574,7 @@ namespace SilentHillPort.Unity {
           PointerDebugOverlay.Toggle(game);
       if (ActionButton(new Rect(20, 223, 216, 19), "Close / F8")) debugMenu = false;
   }
-  void JumpScenario(int scenario){try{examineReturnRoom=null;var next=gameRuntime.CreateRoom(debugRooms,debugScripts,lan,s=>trace.WriteLine(s));trace.WriteLine("DEBUG JUMP scenario="+scenario);ScenarioJump.Initialize(next,debugScripts,scenario);runtime.Scheduler.Cancel();runtime=next;entryVisuals=null;preparingRoom=true;dissolveRemaining=0;audioPlayer?.Stop();runtime.Effects=audioPlayer.Handle;runtime.AudioHook=audioPlayer.Hook;BindSave(runtime,true);target=focus=null;inventoryOpen=false;items.Clear();menuRoom=null;inventoryScroll=dialogueScroll=Vector2.zero;dialogueId=-1;carry=0;lastSnapshot=null;ready=true;debugMenu=false;audit.Write("debug_start_state.json",runtime.State.Snapshot());}catch(Exception ex){trace.WriteLine("DEBUG JUMP FAILED "+ex);Debug.LogException(ex);}}
+  void JumpScenario(int scenario){try{ClearInventoryExamineReturn();var next=gameRuntime.CreateRoom(debugRooms,debugScripts,lan,s=>trace.WriteLine(s));trace.WriteLine("DEBUG JUMP scenario="+scenario);ScenarioJump.Initialize(next,debugScripts,scenario);runtime.Scheduler.Cancel();runtime=next;entryVisuals=null;preparingRoom=true;dissolveRemaining=0;audioPlayer?.Stop();runtime.Effects=audioPlayer.Handle;runtime.AudioHook=audioPlayer.Hook;BindSave(runtime,true);target=focus=null;inventoryOpen=false;items.Clear();menuRoom=null;inventoryScroll=dialogueScroll=Vector2.zero;dialogueId=-1;carry=0;lastSnapshot=null;ready=true;debugMenu=false;audit.Write("debug_start_state.json",runtime.State.Snapshot());}catch(Exception ex){trace.WriteLine("DEBUG JUMP FAILED "+ex);Debug.LogException(ex);}}
   static int ReadInt(byte[] b,int p)=>unchecked((int)(((uint)b[p]<<24)|((uint)b[p+1]<<16)|((uint)b[p+2]<<8)|b[p+3]));
   static Vector2Int ReadAnchor(byte[] b){for(int p=8;p<=b.Length-12;){int n=ReadInt(b,p);if(n<0||n>b.Length-p-12)throw new InvalidDataException("Invalid PNG chunk");if(b[p+4]==111&&b[p+5]==70&&b[p+6]==70&&b[p+7]==115){if(n!=9||b[p+16]!=0)throw new InvalidDataException("Invalid pixel anchor");return new Vector2Int(ReadInt(b,p+8),ReadInt(b,p+12));}p+=n+12;}throw new InvalidDataException("Missing PNG oFFs anchor");}
   void DrawFit(Rect r,Texture t){float k=Mathf.Min(r.width/W(t),r.height/H(t));GUI.DrawTexture(new Rect(r.center.x-W(t)*k/2,r.center.y-H(t)*k/2,W(t)*k,H(t)*k),t);}
@@ -841,6 +906,12 @@ namespace SilentHillPort.Unity {
   }
 
   void OnGUI()
+        {
+            if (!PCGamepadInput.BeginGUI()) return;
+            try { DrawInputGUI(); } finally { PCGamepadInput.EndGUI(); }
+        }
+
+        private void DrawInputGUI()
   {
       bool repaint = Event.current.type == EventType.Repaint;
       if (repaint)
@@ -886,27 +957,111 @@ namespace SilentHillPort.Unity {
       else audioPlayer?.UIHook(hook, "ui.select");
   }
 
-  void DrawInterface(){if(runtime==null)return;var req=runtime.Scheduler.Host.PendingUI;bool narrative=req!=null&&req.Opcode==55;bool showBorders=!startMenu&&!debugMenu&&!pauseOpen&&!optionsOpen&&(sideHud!=null||gameRuntime.IsSequel);bool showHud=showBorders&&!narrative&&(gameRuntime.IsSequel?!FullSequelScene:runtime.RoomId!="2e");float canvasWidth=256f;float canvasHeight=256f;float scale=DisplayScale;var old=GUI.matrix;if(startMenu&&!optionsOpen&&!languageOpen){Cursor.visible=true;cursorOverAction=false;DrawTitleScreen();GUI.matrix=old;return;}GUI.matrix=Matrix4x4.TRS(new Vector3((Screen.width-canvasWidth*scale)/2,(Screen.height-canvasHeight*scale)/2,0),Quaternion.identity,new Vector3(scale,scale,1));if(showBorders)DrawHudBackground(scale);GUI.BeginGroup(new Rect(0,0,canvasWidth,canvasHeight));cursorOverAction=false;if(languageOpen){Cursor.visible=true;DrawLanguageMenu();GUI.EndGroup();GUI.matrix=old;return;}if(optionsOpen||pauseOpen){Cursor.visible=true;if(optionsOpen)DrawOptions();else DrawPause();GUI.EndGroup();GUI.matrix=old;return;}if(debugMenu){Cursor.visible=true;DrawDebugMenu();GUI.EndGroup();GUI.matrix=old;return;}var col=GUI.color;GUI.color=Color.black;GUI.DrawTexture(new Rect(0,0,canvasWidth,canvasHeight),white);GUI.color=col;if(runtime.PresentationReady||!preparingRoom){DrawViewportObjects();}DrawSolvedSafeCloseup();if(req==null&&!inventoryOpen&&!preparingRoom&&!IsMapView&&(runtime.Combat.Active||runtime.DeathInProgress))CombatDebugOverlay.Draw(gameRuntime.IsSequel?1:0,new Rect(6,6,216,44),runtime.Combat.LastAttackDebug);bool uiEnabled=GUI.enabled;if(dissolveRemaining>0)GUI.enabled=false;if(req!=null&&(req.Opcode==55||!preparingRoom&&dissolveRemaining<=0)){PresentLocalization(req);if(dialogueId!=req.Id){dialogueId=req.Id;dialogueScroll=Vector2.zero;}if(req.Opcode==21){DrawReceived(req);}else if(req.Opcode==55){DrawNarrative(req);if(ActionButton(new Rect(8,221,136,22),T("Skip Cutscene")))runtime.Scheduler.SkipSequence(req.Id);if(ActionButton(new Rect(150,221,90,22),T("Continue")))runtime.Scheduler.CompleteUI(req.Id);}else if(req.Opcode==25){if(dialogueSkin.UsesNotebook){dialogueSkin.SymmetricFrame(new Rect(12,60,232,150),runtime.State);var choiceStyle=dialogueSkin.Text(runtime.State,true);choiceStyle.alignment=TextAnchor.MiddleCenter;GUI.Label(new Rect(20,64,216,18),T("Choose"),choiceStyle);}else GUI.Box(new Rect(12,60,232,150),T("Choose"));for(int i=0;i<req.Operands.Length;i++){var a=(object[])req.Operands[i];if(ActionButton(new Rect(20,85+i*25,216,24),lan.Resolve(ScriptValue.Str(a[0]))))runtime.Scheduler.CompleteUI(req.Id,a[1]);}}else{bool document=IsDocumentPage(req);
-   var panel=document?new Rect(13,13,230,230):new Rect(8,142,240,106);dialogueSkin.Frame(panel,runtime.State);bool hasSpeaker=!string.IsNullOrEmpty(req.Speaker);var style=dialogueSkin.Text(runtime.State);float inset=dialogueSkin.UsesNotebook?22:16;float left=panel.x+inset;float width=panel.width-inset-16;if(hasSpeaker)GUI.Label(new Rect(left,panel.y+9,width,15),req.Speaker,dialogueSkin.Text(runtime.State,true));float top=panel.y+(hasSpeaker?25:11);float visible=219-top;DrawTextScroll(new Rect(left,top,width,visible),req.Text,style);if(runtime.Scheduler.Active!=null&&((!gameRuntime.IsSequel&&runtime.Scheduler.Active.Script.Id=="gc")||(gameRuntime.IsSequel&&runtime.State.Get("setSkip")=="1"))&&runtime.Scheduler.Active.Slot==7&&req.Opcode==13&&ActionButton(new Rect(dialogueSkin.UsesNotebook?30:12,221,dialogueSkin.UsesNotebook?116:132,22),T(gameRuntime.IsSequel?"Skip Cutscene":"Skip Tutorial")))runtime.Scheduler.SkipSequence(req.Id);if(ActionButton(new Rect(150,221,90,22),T("Continue")))runtime.Scheduler.CompleteUI(req.Id);}}
-   else if(!preparingRoom&&dissolveRemaining<=0&&!runtime.ForegroundBusy&&runtime.Error==null){if(runtime.Combat.PlayerDead){MenuPanel(T("Game Over"));if(ActionButton(new Rect(28,150,200,30),T("Return to title")))ReturnToTitle();}else if(runtime.Combat.Active&&!inventoryOpen){target=null;}else if(IsMapView){DrawMapControls();}else if(DrawPuzzleExit()){}else if(runtime.RoomId=="gatePuzzle"&&target==null&&!inventoryOpen&&GateInput()){}else if(!runtime.Busy)DrawInteraction();else if(target!=null||inventoryOpen){bool enabled=GUI.enabled;GUI.enabled=false;DrawInteraction();GUI.enabled=enabled;}}if(gameRuntime.IsSequel&&runtime.Error!=null){GUI.Box(new Rect(8,8,240,68),"Script execution stopped");GUI.Label(new Rect(16,32,224,40),"Room "+runtime.RoomId+" — F8 for details. See room_trace.txt.");}if(req==null&&runtime.Notice!=null&&runtime.Scheduler.Now<runtime.NoticeUntil){DrawNotice();}GUI.enabled=uiEnabled;if(req==null||req.Opcode!=55)DrawDissolve();
+  void DrawInterface(){if(runtime==null)return;var req=runtime.Scheduler.Host.PendingUI;bool narrative=req!=null&&req.Opcode==55;bool showBorders=!startMenu&&!debugMenu&&!pauseOpen&&!optionsOpen&&(sideHud!=null||gameRuntime.IsSequel);bool showHud=showBorders&&!narrative&&(gameRuntime.IsSequel?!FullSequelScene:runtime.RoomId!="2e");float canvasWidth=256f;float canvasHeight=256f;float scale=DisplayScale;var old=GUI.matrix;if(startMenu&&!optionsOpen&&!languageOpen){Cursor.visible=true;cursorOverAction=false;DrawTitleScreen();GUI.matrix=old;return;}GUI.matrix=Matrix4x4.TRS(new Vector3((Screen.width-canvasWidth*scale)/2,(Screen.height-canvasHeight*scale)/2,0),Quaternion.identity,new Vector3(scale,scale,1));if(showBorders)DrawHudBackground(scale);GUI.BeginGroup(new Rect(0,0,canvasWidth,canvasHeight));cursorOverAction=false;if(languageOpen){Cursor.visible=true;DrawLanguageMenu();GUI.EndGroup();GUI.matrix=old;return;}if(optionsOpen||pauseOpen){Cursor.visible=true;if(optionsOpen)DrawOptions();else DrawPause();GUI.EndGroup();GUI.matrix=old;return;}if(debugMenu){Cursor.visible=true;DrawDebugMenu();GUI.EndGroup();GUI.matrix=old;return;}var col=GUI.color;GUI.color=Color.black;GUI.DrawTexture(new Rect(0,0,canvasWidth,canvasHeight),white);GUI.color=col;if(runtime.PresentationReady||!preparingRoom){DrawViewportObjects();}DrawSolvedSafeCloseup();if(req==null&&!inventoryOpen&&!preparingRoom&&!IsMapView&&(runtime.Combat.Active||runtime.DeathInProgress))CombatDebugOverlay.Draw(gameRuntime.IsSequel?1:0,new Rect(6,6,216,44),runtime.Combat.LastAttackDebug);bool uiEnabled=GUI.enabled;if(dissolveRemaining>0)GUI.enabled=false;if(req!=null&&(req.Opcode==55||!preparingRoom&&dissolveRemaining<=0)){PresentLocalization(req);if(dialogueId!=req.Id){dialogueId=req.Id;dialogueScroll=Vector2.zero;}if(req.Opcode==21){DrawReceived(req);}else if(req.Opcode==55){DrawNarrative(req);DrawDialogueActions(req,new Rect(150,221,90,22),new Rect(8,221,136,22),T("Skip Cutscene"));}else if(req.Opcode==25){if(dialogueSkin.UsesNotebook){dialogueSkin.SymmetricFrame(new Rect(12,60,232,150),runtime.State);var choiceStyle=dialogueSkin.Text(runtime.State,true);choiceStyle.alignment=TextAnchor.MiddleCenter;GUI.Label(new Rect(20,64,216,18),T("Choose"),choiceStyle);}else GUI.Box(new Rect(12,60,232,150),T("Choose"));for(int i=0;i<req.Operands.Length;i++){var a=(object[])req.Operands[i];if(ActionButton(new Rect(20,85+i*25,216,24),lan.Resolve(ScriptValue.Str(a[0]))))runtime.Scheduler.CompleteUI(req.Id,a[1]);}}else{bool document=IsDocumentPage(req);
+   var panel=document?new Rect(13,13,230,230):new Rect(8,142,240,106);dialogueSkin.Frame(panel,runtime.State);bool hasSpeaker=!string.IsNullOrEmpty(req.Speaker);var style=dialogueSkin.Text(runtime.State);float inset=dialogueSkin.UsesNotebook?22:16;float left=panel.x+inset;float width=panel.width-inset-16;if(hasSpeaker)GUI.Label(new Rect(left,panel.y+9,width,15),req.Speaker,dialogueSkin.Text(runtime.State,true));float top=panel.y+(hasSpeaker?25:11);float visible=219-top;DrawTextScroll(new Rect(left,top,width,visible),DialogueDisplay(req),style);bool canSkip=runtime.Scheduler.Active!=null&&runtime.Scheduler.Active.Slot==7&&req.Opcode==13&&runtime.Scheduler.Host.CanSkipOpening(runtime.Scheduler.Active,runtime.State);
+   DrawDialogueActions(req,new Rect(150,221,90,22),canSkip?(Rect?)new Rect(dialogueSkin.UsesNotebook?30:12,221,dialogueSkin.UsesNotebook?116:132,22):null,T(gameRuntime.IsSequel?"Skip Cutscene":"Skip Tutorial"));}}
+   else if(!preparingRoom&&dissolveRemaining<=0&&!runtime.ForegroundBusy&&runtime.Error==null){if(runtime.Combat.PlayerDead){MenuPanel(T("Game Over"));if(ActionButton(new Rect(28,150,200,30),T("Return to title")))ReturnToTitle();}else if(runtime.Combat.Active&&!inventoryOpen){target=null;}else if(IsMapView){DrawMapControls();}else if(DrawPuzzleInput()){}else if(!runtime.Busy)DrawInteraction();else if(target!=null||inventoryOpen){bool enabled=GUI.enabled;GUI.enabled=false;DrawInteraction();GUI.enabled=enabled;}}if(gameRuntime.IsSequel&&runtime.Error!=null){GUI.Box(new Rect(8,8,240,68),"Script execution stopped");GUI.Label(new Rect(16,32,224,40),"Room "+runtime.RoomId+" — F8 for details. See room_trace.txt.");}if(req==null&&runtime.Notice!=null&&runtime.Scheduler.Now<runtime.NoticeUntil){DrawNotice();}GUI.enabled=uiEnabled;if(req==null||req.Opcode!=55)DrawDissolve();
    if (!inventoryOpen && !IsMapView && req == null && dissolveRemaining <= 0) presetNotice.Draw(canvasWidth);
    GUI.EndGroup();if(showHud)DrawSideHud(req!=null,scale);DrawCursor(req!=null,showHud);DrawPointerPositionDebug();GUI.matrix=old;}
+  // Gamepad confirmation/skip already run through HandleGameplayKeyboard.
+  // Prompts are intentionally not GUI controls in controller mode.
+  void DrawDialogueActions(ScriptUIRequest req, Rect continueRect, Rect? skipRect = null, string skipLabel = null)
+  {
+      if (PCGamepadInput.Active)
+      {
+          var style = dialogueSkin.Text(runtime.State);
+          if (skipRect.HasValue)
+          {
+              Rect area=skipRect.Value;
+              if (req.Opcode!=55 && dialogueSkin.UsesNotebook)
+              {
+                  float left=IsDocumentPage(req)?42:37;
+                  area=Rect.MinMaxRect(left,area.yMin,area.xMax,area.yMax);
+              }
+              PCGamepadInput.Prompt(area, PadGlyph.East, skipLabel, style);
+          }
+          PCGamepadInput.Prompt(continueRect, PadGlyph.South, T("Continue"), style);
+          return;
+      }
+      if (skipRect.HasValue && ActionButton(skipRect.Value, skipLabel)) runtime.Scheduler.SkipSequence(req.Id);
+      if (ActionButton(continueRect, T("Continue"))) runtime.Scheduler.CompleteUI(req.Id);
+  }
   // Narrative is a self-contained presentation, independent of room initialization.
   void DrawNarrative(ScriptUIRequest req){
    var old=GUI.color;GUI.color=Color.white;
    GUI.DrawTexture(new Rect(0,0,256,256),white);
    var style=new GUIStyle(GUI.skin.label){wordWrap=true,alignment=TextAnchor.MiddleCenter};
    style.normal.textColor=style.hover.textColor=style.active.textColor=style.focused.textColor=Color.black;
-   GUI.Label(new Rect(12,75,232,106),req.Text,style);GUI.color=old;
+   ControllerPromptText.Draw(new Rect(12,75,232,106),DialogueDisplay(req),style);GUI.color=old;
   }
   string Resolve(object v)=>lan.Resolve(ScriptValue.Str(v));
-  void OpenInventory(){if(IsMapView || gameRuntime.IsSequel && runtime.Combat.Active)return;items.Clear();menuRoom=runtime.RoomId;foreach(var pair in runtime.State.Inventory.OrderBy(x=>x.Key==runtime.State.Get("s_firstInventoryItem")?0:1).ThenBy(x=>x.Key)){var id=pair.Key;if(id=="invMap"&&(sideHud!=null||gameRuntime.IsSequel))continue;items.Add(new ItemView{Id=id,Name=Resolve(runtime.Query(id,1,id)),Graphic=ScriptValue.Str(runtime.Query(id,4,null)),Quantity=pair.Value,Special=ScriptValue.Int(runtime.Query(id,43,0))!=0});}selectedItem=0;inventoryPage=0;inventoryOpen=true;
+  private void RefreshInventoryItems(string preferredItem = null)
+  {
+      items.Clear();
+      foreach (var pair in runtime.State.Inventory.OrderBy(x=>x.Key==runtime.State.Get("s_firstInventoryItem")?0:1).ThenBy(x=>x.Key))
+      {
+          var id = pair.Key;
+          if (id == "invMap" && (sideHud != null || gameRuntime.IsSequel)) continue;
+          items.Add(new ItemView { Id=id, Name=Resolve(runtime.Query(id,1,id)),
+              Graphic=ScriptValue.Str(runtime.Query(id,4,null)), Quantity=pair.Value,
+              Special=ScriptValue.Int(runtime.Query(id,43,0))!=0 });
+      }
+      int index = preferredItem == null ? 0 : items.FindIndex(item => item.Id == preferredItem);
+      selectedItem = Mathf.Max(0,index);
+      inventoryPage = selectedItem / 12;
+  }
+  void OpenInventory()
+  {
+      if (IsMapView || gameRuntime.IsSequel && runtime.Combat.Active) return;
+      RefreshInventoryItems();
+      menuRoom = runtime.RoomId;
+      inventoryOpen = true;
       audioPlayer?.UIHook("ui.inventory.open", "ui.select");
   }
   void Act(int slot){var o=target;target=null;inventoryOpen=false;runtime.Activate(o,slot);}
+  private Rect ClassicSelectorRect(int direction)
+  {
+      var c = selectorCenter;
+      switch (direction)
+      {
+          case 0: return new Rect(c.x - 11, c.y - 30, 22, 20); // Eye
+          case 1: return new Rect(c.x + 10, c.y - 10, 22, 20); // Hand
+          case 2: return new Rect(c.x - 11, c.y + 10, 22, 20); // Mouth
+          default: return new Rect(c.x - 31, c.y - 10, 22, 20); // Item
+      }
+  }
+
+  private bool FocusControllerSelector()
+  {
+      if (!PCGamepadInput.Active) return false;
+      Rect up, right, left;
+      Rect? down = null;
+      if (UseBorrowedSelector)
+      {
+          BorrowedSelectorLayout(out _, out Rect[] hits, out _);
+          left = hits[0]; up = hits[1]; right = hits[2];
+          if (hits.Length == 4) down = hits[3];
+      }
+      else if (gameRuntime.IsSequel && HasSequelOmsArt && sequelOmsHitRects != null)
+      {
+          up = SequelOmsAt(selectorCenter, sequelOmsHitRects[0]);
+          left = SequelOmsAt(selectorCenter, sequelOmsHitRects[1]);
+          right = SequelOmsAt(selectorCenter, sequelOmsHitRects[2]);
+      }
+      else
+      {
+          up = ClassicSelectorRect(0); right = ClassicSelectorRect(1); left = ClassicSelectorRect(3);
+          if (!gameRuntime.IsSequel) down = ClassicSelectorRect(2);
+      }
+      PCGamepadInput.FocusInteraction(up, right, down, left);
+      Vector2 pos = PCGamepadInput.Position;
+      return up.Contains(pos) || right.Contains(pos) || left.Contains(pos) ||
+          (down.HasValue && down.Value.Contains(pos));
+  }
+
   void DrawInteraction(){
    if(inventoryOpen){DrawInventory();return;}
-   if(target!=null){var ev=Event.current;if((ev.type==EventType.MouseDown&&ev.button==1)||(Vector2.Distance(ev.mousePosition,clickOrigin)>92&&!BorrowedSelectorNear(ev.mousePosition))){target=null;if(ev.type==EventType.MouseDown)ev.Use();return;}int hand=gameRuntime.IsSequel?new[]{15,10,13,11,12}.FirstOrDefault(x=>runtime.HasSlot(target,x)):new[]{15,10,13,11,12}.LastOrDefault(x=>runtime.HasSlot(target,x));bool canAct=GUI.enabled&&!runtime.Busy;var c=selectorCenter;bool eye=runtime.HasSlot(target,9),mouth=runtime.HasSlot(target,17);bool graphic=!gameRuntime.IsSequel&&images.ContainsKey("OMS_menu")&&images.ContainsKey("OMS_symbols");
+   if(target!=null){var ev=Event.current;bool controllerOverSelector=FocusControllerSelector();if((PCGamepadInput.Type(ev)==EventType.MouseDown&&PCGamepadInput.ButtonIndex(ev)==1)||(Vector2.Distance(PCGamepadInput.Position,clickOrigin)>92&&!BorrowedSelectorNear(PCGamepadInput.Position)&&!controllerOverSelector)){target=null;if(PCGamepadInput.Type(ev)==EventType.MouseDown)PCGamepadInput.Use(ev);return;}int hand=gameRuntime.IsSequel?new[]{15,10,13,11,12}.FirstOrDefault(x=>runtime.HasSlot(target,x)):new[]{15,10,13,11,12}.LastOrDefault(x=>runtime.HasSlot(target,x));bool canAct=GUI.enabled&&!runtime.Busy;var c=selectorCenter;bool eye=runtime.HasSlot(target,9),mouth=runtime.HasSlot(target,17);bool graphic=!gameRuntime.IsSequel&&images.ContainsKey("OMS_menu")&&images.ContainsKey("OMS_symbols");
    if (DrawBorrowedSelector(canAct, eye, hand, mouth)) return;
    if (!string.IsNullOrEmpty(targetName))
    {
@@ -916,29 +1071,40 @@ namespace SilentHillPort.Unity {
    }
    if (gameRuntime.IsSequel && DrawSequelOmsSelector(c, canAct, eye, hand)) return;
    if(graphic)GUI.DrawTexture(new Rect(c.x-31,c.y-30,63,61),InterfacePalette.TextureFor(images["OMS_menu"]));
-   if(SelectorButton(new Rect(c.x-11,c.y-30,22,20),canAct&&eye,graphic,"( o )")){Act(9);return;}
-   if(SelectorButton(new Rect(c.x+10,c.y-10,22,20),canAct&&hand!=0,graphic,"H")){Act(hand);return;}
-   if(!gameRuntime.IsSequel&&SelectorButton(new Rect(c.x-11,c.y+10,22,20),canAct&&mouth,graphic,":-P")){Act(17);return;}
-   if(SelectorButton(new Rect(c.x-31,c.y-10,22,20),canAct&&!IsMapView&&runtime.State.Inventory.Count>0,graphic,"[ ]", "")){OpenInventory();return;}
+   if(SelectorButton(ClassicSelectorRect(0),canAct&&eye,graphic,"( o )")){Act(9);return;}
+   if(SelectorButton(ClassicSelectorRect(1),canAct&&hand!=0,graphic,"H")){Act(hand);return;}
+   if(!gameRuntime.IsSequel&&SelectorButton(ClassicSelectorRect(2),canAct&&mouth,graphic,":-P")){Act(17);return;}
+   if(SelectorButton(ClassicSelectorRect(3),canAct&&!IsMapView&&runtime.State.Inventory.Count>0,graphic,"[ ]", "")){OpenInventory();return;}
    if(graphic)GUI.DrawTexture(new Rect(c.x-25,c.y-22,51,45),InterfacePalette.TextureFor(images["OMS_symbols"]));return;}
    if(!gameRuntime.IsSequel&&sideHud==null&&!IsMapView&&(gameRuntime.IsSequel||ScriptValue.Int(runtime.State.Get("m9"))==0)&&HudIconButton(new Rect(176,224,78,30),"kb",BindingHint("Inventory", PCAction.Inventory))){OpenInventory();return;}
-   var pos=Event.current.mousePosition;if(!InsideRoom(pos))return;var hit=runtime.Objects.AsEnumerable().Reverse().FirstOrDefault(o=>Hit(o,ToRoom(pos)));var ev2=Event.current;bool click=ev2.type==EventType.MouseDown&&ev2.button==0;if(runtime.RoomId!="gatePuzzle"&&focus!=hit&&(ev2.type==EventType.MouseMove||click||ev2.type==EventType.Repaint)){if(runtime.ChangeFocus(focus,hit))focus=hit;}
-   if(!click||hit==null)return;ev2.Use();if(runtime.HasSlot(hit,32)){if(runtime.RoomId=="gatePuzzle"&&hit.Definition.Index>=9&&hit.Definition.Index<=12)runtime.GateClick(hit);else ActivateDirectObject(hit);return;}target=hit;menuRoom=runtime.RoomId;clickOrigin=pos;selectorCenter=new Vector2(Mathf.Clamp(pos.x,46,210),Mathf.Clamp(pos.y,64,210));targetName=runtime.HasSlot(hit,1)?Resolve(runtime.Query(hit.Definition.Script,1,null,hit)):"";return;
+   var pos=PCGamepadInput.Position;if(!InsideRoom(pos))return;var hit=FindHitObject(ToRoom(pos));var ev2=Event.current;bool click=PCGamepadInput.Type(ev2)==EventType.MouseDown&&PCGamepadInput.ButtonIndex(ev2)==0;if(click&&gameRuntime.IsSequel&&runtime.RoomId=="puzzleNamePlate")trace?.WriteLine("NAMEPLATE INPUT hit="+(hit?.Definition.Script??"none")+" owners="+string.Join(",",runtime.Objects.Where(o=>Orphan2PuzzleControls.IsNameplateScript(o.Definition.Script)).Select(o=>o.Definition.Script+" active="+o.Active+" eligible="+o.Eligible+" direct="+runtime.HasSlot(o,32))));if(click&&hit!=null&&IsDirectNameplateControl(hit)){PCGamepadInput.Use(ev2);ActivateDirectObject(hit);return;}if(runtime.RoomId!="gatePuzzle"&&focus!=hit&&(PCGamepadInput.Type(ev2)==EventType.MouseMove||click||ev2.type==EventType.Repaint)){if(runtime.ChangeFocus(focus,hit))focus=hit;}
+   if(!click||hit==null)return;PCGamepadInput.Use(ev2);if(runtime.HasSlot(hit,32)){if(runtime.RoomId=="gatePuzzle"&&hit.Definition.Index>=9&&hit.Definition.Index<=12)runtime.GateClick(hit);else ActivateDirectObject(hit);return;}target=hit;menuRoom=runtime.RoomId;clickOrigin=pos;selectorCenter=new Vector2(Mathf.Clamp(pos.x,46,210),Mathf.Clamp(pos.y,64,210));targetName=runtime.HasSlot(hit,1)?Resolve(runtime.Query(hit.Definition.Script,1,null,hit)):"";return;
+  }
+  private void DrawControllerSelectorOutline(Rect r)
+  {
+      if (!PCGamepadInput.Active || Event.current.type != EventType.Repaint) return;
+      Color previous = GUI.color;
+      GUI.color = InterfacePalette.Tint(new Color32(219,167,25,255));
+      GUI.DrawTexture(new Rect(r.x,r.y,r.width,1),white);
+      GUI.DrawTexture(new Rect(r.x,r.yMax-1,r.width,1),white);
+      GUI.DrawTexture(new Rect(r.x,r.y,1,r.height),white);
+      GUI.DrawTexture(new Rect(r.xMax-1,r.y,1,r.height),white);
+      GUI.color = previous;
   }
   bool SelectorButton(Rect r,bool enabled,bool graphic,string fallback, string hook = null){
    if(gameRuntime.IsSequel){
     string key=fallback=="( o )"?"eye":fallback=="H"?"hand":fallback=="[ ]"?"item":null;
     if(key!=null&&sequelInteractionIcons.ContainsKey(key))return DrawSequelInteractionIcon(r,enabled,key,hook);
    }
-   bool old=GUI.enabled;GUI.enabled=old&&enabled;if(graphic&&GUI.enabled&&r.Contains(Event.current.mousePosition)&&images.TryGetValue("OMS_selected",out var t))GUI.DrawTexture(new Rect(r.center.x-W(t)/2f,r.center.y-H(t)/2f,W(t),H(t)),t);bool clicked=graphic?ActionButton(r,GUIContent.none,GUIStyle.none,hook):ActionButton(r,new GUIContent(fallback),hook);GUI.enabled=old;return clicked;}
-  void TrackAction(Rect r){if(GUI.enabled&&r.Contains(Event.current.mousePosition))cursorOverAction=true;}
-  bool Hovered(Rect r)=>GUI.enabled&&r.Contains(Event.current.mousePosition);
+   bool old=GUI.enabled;GUI.enabled=old&&enabled;if(graphic&&GUI.enabled&&r.Contains(PCGamepadInput.Position)){if(images.TryGetValue("OMS_selected",out var t))GUI.DrawTexture(new Rect(r.center.x-W(t)/2f,r.center.y-H(t)/2f,W(t),H(t)),t);else DrawControllerSelectorOutline(r);}bool clicked=graphic?ActionButton(r,GUIContent.none,GUIStyle.none,hook):ActionButton(r,new GUIContent(fallback),hook);GUI.enabled=old;return clicked;}
+  void TrackAction(Rect r){if(GUI.enabled&&r.Contains(PCGamepadInput.Position))cursorOverAction=true;}
+  bool Hovered(Rect r)=>GUI.enabled&&r.Contains(PCGamepadInput.Position);
   bool ActionButton(Rect r,string label)=>ActionButton(r,new GUIContent(label));
   bool ActionButton(Rect r,GUIContent label, string hook = null){
    TrackButton(r, label);
    bool keyboardClicked = KeyboardMenuButton(out bool keyboardFocused);
    dialogueSkin.SymmetricFrame(r,runtime.State,Hovered(r) || keyboardFocused);
-   bool clicked=GUI.Button(r,GUIContent.none,GUIStyle.none) || keyboardClicked;
+   bool clicked=PCGamepadInput.Button(r,GUIContent.none,GUIStyle.none) || keyboardClicked;
    var old=GUI.color;if(!GUI.enabled)GUI.color=new Color(old.r,old.g,old.b,old.a*0.4f);
    if(label.image!=null){float k=Mathf.Min(1,Mathf.Min((r.width-8)/W(label.image),(r.height-6)/H(label.image)));Texture artwork=label.image;
        if (artwork is Texture2D arrow && (images.TryGetValue("inv_arrowLeft", out var leftArrow) && arrow == leftArrow || images.TryGetValue("inv_arrowRight", out var rightArrow) && arrow == rightArrow))
@@ -954,7 +1120,7 @@ namespace SilentHillPort.Unity {
   {
       TrackButton(r, label);
       bool keyboardClicked = KeyboardMenuButton(out _);
-      bool clicked = GUI.Button(r, label, style) || keyboardClicked;
+      bool clicked = PCGamepadInput.Button(r, label, style) || keyboardClicked;
       ButtonSound(clicked, label, hook);
       return clicked;
   }
@@ -982,7 +1148,7 @@ namespace SilentHillPort.Unity {
 
       // R also works while holstered. Right-click stays a normal interaction
       // gesture when the weapon is holstered. Attack waits may queue a reload.
-      if (runtime.Combat.Equipped && Input.GetMouseButtonDown(1))
+      if (runtime.Combat.Equipped && PCGamepadInput.MouseDown(1))
           runtime.Combat.RequestReload();
   }
 
@@ -1041,14 +1207,16 @@ namespace SilentHillPort.Unity {
    bool clicked=BackIconButton(rect);GUI.enabled=enabled;
    if(clicked){ActivatePuzzleExit(exit);return true;}
    // Reserve the button area even on MouseDown, so puzzle hotspots cannot receive the click.
-   return rect.Contains(Event.current.mousePosition);
+   return rect.Contains(PCGamepadInput.Position);
   }
-  void DrawNotice(){PresentNoticeLocalization();dialogueSkin.Frame(new Rect(64,64,128,128),runtime.State);var style=dialogueSkin.Text(runtime.State);style.alignment=TextAnchor.MiddleCenter;GUI.Label(new Rect(dialogueSkin.UsesNotebook?86:76,82,dialogueSkin.UsesNotebook?94:104,92),runtime.Notice,style);}
+  void DrawNotice(){PresentNoticeLocalization();dialogueSkin.Frame(new Rect(64,64,128,128),runtime.State);var style=dialogueSkin.Text(runtime.State);style.alignment=TextAnchor.MiddleCenter;ControllerPromptText.Draw(new Rect(dialogueSkin.UsesNotebook?86:76,82,dialogueSkin.UsesNotebook?94:104,92),lan.ResolveDisplay(runtime.NoticeLocalizationIndex,ControllerPromptText.Format)??runtime.Notice,style);}
+  private string DialogueDisplay(ScriptUIRequest req)
+      => lan.ResolveDisplay(req.LocalizationIndex,ControllerPromptText.Format)??req.Text;
   void DrawTextScroll(Rect r,string text,GUIStyle style){
-   text=(text??"").Replace("\\n","\n");float width=r.width;float height=style.CalcHeight(new GUIContent(text),width);bool scroll=height>r.height;if(scroll){width-=18;height=style.CalcHeight(new GUIContent(text),width);}float max=Mathf.Max(0,height-r.height);var ev=Event.current;
-   if(scroll&&ev.type==EventType.ScrollWheel&&r.Contains(ev.mousePosition)){dialogueScroll.y+=ev.delta.y*12;ev.Use();}
-   if(scroll){float x=r.xMax-16;var up=new Rect(x,r.y,16,16);var down=new Rect(x,r.yMax-16,16,16);if(ActionButton(up,"▲"))dialogueScroll.y-=24;if(ActionButton(down,"▼"))dialogueScroll.y+=24;var track=new Rect(x,r.y+17,16,Mathf.Max(1,r.height-34));dialogueSkin.SymmetricFrame(track,runtime.State);float thumbHeight=Mathf.Min(track.height,Mathf.Max(12,track.height*r.height/height));float travel=track.height-thumbHeight;dialogueScroll.y=Mathf.Clamp(dialogueScroll.y,0,max);var thumb=new Rect(x,track.y+travel*dialogueScroll.y/max,16,thumbHeight);int id=GUIUtility.GetControlID(48129,FocusType.Passive,track);if(ev.type==EventType.MouseDown&&ev.button==0&&track.Contains(ev.mousePosition)){GUIUtility.hotControl=id;ev.Use();dialogueScroll.y=travel>0?max*Mathf.Clamp01((ev.mousePosition.y-track.y-thumbHeight/2)/travel):0;}else if(ev.type==EventType.MouseDrag&&GUIUtility.hotControl==id){dialogueScroll.y=travel>0?max*Mathf.Clamp01((ev.mousePosition.y-track.y-thumbHeight/2)/travel):0;ev.Use();}else if(ev.type==EventType.MouseUp&&GUIUtility.hotControl==id){GUIUtility.hotControl=0;ev.Use();}dialogueSkin.SymmetricFrame(thumb,runtime.State,Hovered(thumb)||GUIUtility.hotControl==id);TrackAction(track);}
-   dialogueScroll.y=Mathf.Clamp(dialogueScroll.y,0,max);GUI.BeginGroup(new Rect(r.x,r.y,width,r.height));GUI.Label(new Rect(0,-dialogueScroll.y,width,Mathf.Max(height,r.height)),text,style);GUI.EndGroup();
+   text=(text??"").Replace("\\n","\n");float width=r.width;float height=ControllerPromptText.Height(text,width,style);bool scroll=height>r.height;if(scroll){width-=18;height=ControllerPromptText.Height(text,width,style);}float max=Mathf.Max(0,height-r.height);var ev=Event.current;
+   if(scroll&&PCGamepadInput.Type(ev)==EventType.ScrollWheel&&r.Contains(PCGamepadInput.Position)){dialogueScroll.y+=ev.delta.y*12;PCGamepadInput.Use(ev);}
+   if(scroll){float x=r.xMax-16;var up=new Rect(x,r.y,16,16);var down=new Rect(x,r.yMax-16,16,16);if(ActionButton(up,"▲"))dialogueScroll.y-=24;if(ActionButton(down,"▼"))dialogueScroll.y+=24;var track=new Rect(x,r.y+17,16,Mathf.Max(1,r.height-34));dialogueSkin.SymmetricFrame(track,runtime.State);float thumbHeight=Mathf.Min(track.height,Mathf.Max(12,track.height*r.height/height));float travel=track.height-thumbHeight;dialogueScroll.y=Mathf.Clamp(dialogueScroll.y,0,max);var thumb=new Rect(x,track.y+travel*dialogueScroll.y/max,16,thumbHeight);int id=GUIUtility.GetControlID(48129,FocusType.Passive,track);if(PCGamepadInput.Type(ev)==EventType.MouseDown&&PCGamepadInput.ButtonIndex(ev)==0&&track.Contains(PCGamepadInput.Position)){GUIUtility.hotControl=id;PCGamepadInput.Use(ev);dialogueScroll.y=travel>0?max*Mathf.Clamp01((PCGamepadInput.Position.y-track.y-thumbHeight/2)/travel):0;}else if(PCGamepadInput.Type(ev)==EventType.MouseDrag&&GUIUtility.hotControl==id){dialogueScroll.y=travel>0?max*Mathf.Clamp01((PCGamepadInput.Position.y-track.y-thumbHeight/2)/travel):0;PCGamepadInput.Use(ev);}else if(PCGamepadInput.Type(ev)==EventType.MouseUp&&GUIUtility.hotControl==id){GUIUtility.hotControl=0;PCGamepadInput.Use(ev);}dialogueSkin.SymmetricFrame(thumb,runtime.State,Hovered(thumb)||GUIUtility.hotControl==id);TrackAction(track);}
+   dialogueScroll.y=Mathf.Clamp(dialogueScroll.y,0,max);GUI.BeginGroup(new Rect(r.x,r.y,width,r.height));ControllerPromptText.Draw(new Rect(0,-dialogueScroll.y,width,Mathf.Max(height,r.height)),text,style);GUI.EndGroup();
   }
   void DrawReceived(ScriptUIRequest req){
    var panel=new Rect(64,64,128,128);dialogueSkin.Frame(panel,runtime.State);
@@ -1058,8 +1226,8 @@ namespace SilentHillPort.Unity {
    }
    var style=dialogueSkin.Text(runtime.State);style.alignment=TextAnchor.MiddleCenter;
    float textLeft=dialogueSkin.UsesNotebook?86:74;float textWidth=dialogueSkin.UsesNotebook?96:108;
-   GUI.Label(req.ItemGraphic==null?new Rect(textLeft,78,textWidth,82):new Rect(textLeft,126,textWidth,34),req.Text,style);
-   if(ActionButton(new Rect(88,164,80,20),T("Continue")))runtime.Scheduler.CompleteUI(req.Id);
+   ControllerPromptText.Draw(req.ItemGraphic==null?new Rect(textLeft,78,textWidth,82):new Rect(textLeft,126,textWidth,34),DialogueDisplay(req),style);
+   DrawDialogueActions(req,new Rect(88,164,80,20));
   }
   // Mouse and keyboard use the same accepted navigation action. In-place
   // corridor turns do not necessarily request a room transition.
@@ -1093,12 +1261,12 @@ namespace SilentHillPort.Unity {
    case "3l":case "44":case "4f":case "4k":case "4o":case "4p":case "56":case "58":case "5c":case "5h":case "7a":case "7c":case "7g":case "7r":case "85":case "86":case "89":case "8i":case "8m":case "8o":case "8x":return "cursorForward";
    case "5b":case "5g":case "5n":case "7f":case "7q":case "7x":case "80":return "cursorForwardRight";
    default:return null;}}
-  void DrawCursor(bool dialogue,bool showHud){var pos=Event.current.mousePosition;bool inside=showHud||InsideRoom(pos);
+  void DrawCursor(bool dialogue,bool showHud){var pos=PCGamepadInput.Position;bool inside=showHud||InsideRoom(pos);
    bool roomAction=(!gameRuntime.IsSequel||InsideRoom(pos))&&!dialogue&&!inventoryOpen&&target==null&&!runtime.Busy&&runtime.Error==null&&runtime.Objects.Any(o=>Hit(o,ToRoom(pos)));
    if(!dialogue&&!inventoryOpen&&target==null&&!runtime.Busy&&runtime.RoomId=="gatePuzzle"&&ScriptValue.Int(runtime.State.Get("ok"))!=0){for(int i=0;i<4;i++){var d=runtime.Objects[i+5].Definition;if(new Rect(d.X,d.Y,d.A+1,d.B+1).Contains(pos))roomAction=true;}}
    string id=inventoryOpen||dissolveRemaining<=0&&(cursorOverAction||roomAction)?"cursorPoint":"cursorIdle";
-   if(roomAction&&!cursorOverAction&&dissolveRemaining<=0&&!IsMapView){var nav=NavigationCursor(runtime.Objects.AsEnumerable().Reverse().FirstOrDefault(o=>Hit(o,ToRoom(pos))));if (gameRuntime.IsSequel) nav = AvailableSequelNavigationArt(nav);if(nav!=null&&images.ContainsKey(nav))id=nav;}
-   if(runtime.Combat.Active&&runtime.Combat.Equipped&&!runtime.Combat.PlayerDead&&!dialogue&&!inventoryOpen&&!runtime.ForegroundBusy&&!CompactHudHit(pos.x,pos.y,DisplayScale)&&InsideRoom(pos)){id = "haircross";
+   if(roomAction&&!cursorOverAction&&dissolveRemaining<=0&&!IsMapView){var nav=NavigationCursor(FindHitObject(ToRoom(pos)));if (gameRuntime.IsSequel) nav = AvailableSequelNavigationArt(nav);if(nav!=null&&images.ContainsKey(nav))id=nav;}
+   if(runtime.Combat.Active&&runtime.Combat.Equipped&&!runtime.Combat.PlayerDead&&!dialogue&&!inventoryOpen&&!runtime.ForegroundBusy&&InsideRoom(pos)){id = "haircross";
    if (runtime.Combat is Orphan2CombatRuntime sequelCombat)
    {
        string original = sequelCombat.WeaponCursorGraphic;
@@ -1158,7 +1326,7 @@ namespace SilentHillPort.Unity {
    }
   }
   void DrawHudBackground(float scale){
-   float wing=(Screen.width/scale-256)/2; if(wing<=0)return;
+   float wing=HudWing(scale);
    if (gameRuntime.IsSequel && sequelLeftHud != null)
        GUI.DrawTexture(new Rect(-wing,0,wing,256),InterfacePalette.TextureFor(sequelLeftHud),ScaleMode.StretchToFill);
    else if (sideHud != null)
@@ -1211,7 +1379,7 @@ namespace SilentHillPort.Unity {
    GUI.color=old;
   }
   void DrawPlayerStatus(float wing, bool usable, bool allowSequelReload){
-   if(wing<68||!ready||runtime.Error!=null)return;
+   if(!ready||runtime.Error!=null)return;
    var state=runtime.State;
    int maxHealth=ScriptValue.Int(state.Get(gameRuntime.IsSequel?"lc":"m2"));if(maxHealth<=0)return;
    int health=Mathf.Clamp(ScriptValue.Int(state.Get("sys_health")),0,maxHealth);
@@ -1248,13 +1416,12 @@ namespace SilentHillPort.Unity {
        GUI.Label(new Rect(x+4,180,50,12),T("Reloading..."),style);
    else GUI.Label(new Rect(x+4,180,50,12),T("Reserve: ")+reserve,style);
   }
-  bool CompactHudHit(float x,float y,float scale)=>!gameRuntime.IsSequel&&sideHud!=null&&(Screen.width/scale-256)/2<68&&y>=222&&y<256&&x>=0&&x<256;
   void DrawCombatHudButtons(Rect gun,Rect aid,bool usable){
    bool pipe = runtime.Combat is Orphan2CombatRuntime sequelCombat && sequelCombat.UsesPipe;
    if (pipe || runtime.State.Quantity("invGun") > 0) {
    GUI.enabled=usable&&runtime.Combat.CanEquip;
    string weaponGraphic = gameRuntime.IsSequel ? (pipe ? "cr" : "cq") : "h1";
-   string weaponLabel = BindingHint(runtime.Combat.Equipped ? "Holster" : pipe ? "Equip steel pipe" : "Equip gun", PCAction.EquipOrUse);
+   string weaponLabel = T(runtime.Combat.Equipped ? "Holster" : pipe ? "Equip steel pipe" : "Equip gun") + " (" + (PCGamepadInput.Active ? PCGamepadInput.EquipWeapon + " / " + PCGamepadInput.West : PCKeyBindings.Describe(PCAction.EquipOrUse)) + ")";
    if(HudIconButton(gun,weaponGraphic,weaponLabel))runtime.Combat.ToggleWeapon();
    if(runtime.Combat.Equipped){var style=dialogueSkin.Text(runtime.State,true);style.fontSize=8;style.alignment=TextAnchor.LowerCenter;GUI.Label(gun,T("Equipped"),style);}
    }
@@ -1267,8 +1434,7 @@ namespace SilentHillPort.Unity {
    GUI.enabled=aidEnabled;
   }
   void DrawSideHud(bool dialogue,float scale){
-   float wing=(Screen.width/scale-256)/2;
-   if(gameRuntime.IsSequel)wing=Mathf.Max(68f,wing);
+   float wing=HudWing(scale);
    bool enabled=GUI.enabled;GUI.enabled=enabled&&ready&&!dialogue&&!runtime.Busy&&runtime.Error==null&&dissolveRemaining<=0&&!IsMapView&&target==null&&!inventoryOpen&&(gameRuntime.IsSequel||ScriptValue.Int(runtime.State.Get("m9"))==0);
    bool usable=GUI.enabled&&!runtime.Combat.PlayerDead&&!preparingRoom;
    // Reload alone may queue during an enemy attack with no modal dialogue.
@@ -1276,21 +1442,13 @@ namespace SilentHillPort.Unity {
        !FullSequelScene && !preparingRoom && dissolveRemaining <= 0 &&
        runtime.Error == null && !runtime.Combat.PlayerDead && target == null && !inventoryOpen;
    DrawPlayerStatus(wing, usable, allowSequelReload);
-   if(wing<68){
-    GUI.enabled=enabled&&ready;if(HudIconButton(new Rect(2,222,48,34),null,T("Menu")))pauseOpen=true;GUI.enabled=usable;
-    if(HudIconButton(new Rect(206,222,48,34),"kb",BindingHint("Inventory", PCAction.Inventory)))OpenInventory();
-    GUI.enabled=usable&&!runtime.Combat.Active&&runtime.State.Quantity("invMap")>0;
-    if(HudIconButton(new Rect(53,222,48,34),gameRuntime.IsSequel?"co":"gz",BindingHint("Map", PCAction.Map))){if(gameRuntime.IsSequel)OpenSequelMap();else{runtime.OpenCurrentMap();preparingRoom=IsMapView;}}
-    DrawCombatHudButtons(new Rect(104,222,48,34),new Rect(155,222,48,34),usable);
-   }else{
-    const float w=58,h=40;float x=256+(wing-w)/2;
-    GUI.enabled=usable&&(!gameRuntime.IsSequel||!runtime.Combat.Active);
-    if(HudIconButton(new Rect(x,12,w,h),"kb",BindingHint("Inventory", PCAction.Inventory)))OpenInventory();
-    GUI.enabled=usable&&!runtime.Combat.Active&&runtime.State.Quantity("invMap")>0;
-    if(HudIconButton(new Rect(x,60,w,h),gameRuntime.IsSequel?"co":"gz",BindingHint("Map", PCAction.Map))){if(gameRuntime.IsSequel)OpenSequelMap();else{runtime.OpenCurrentMap();preparingRoom=IsMapView;}}
-    DrawCombatHudButtons(new Rect(-(wing+w)/2,68,w,h),new Rect(x,108,w,h),usable);
-    GUI.enabled=enabled&&ready;if(HudIconButton(new Rect(x,156,w,h),null,T("Menu")))pauseOpen=true;
-   }
+   const float w=58,h=40;float x=256+(wing-w)/2;
+   GUI.enabled=usable&&(!gameRuntime.IsSequel||!runtime.Combat.Active);
+   if(HudIconButton(new Rect(x,12,w,h),"kb",BindingHint("Inventory", PCAction.Inventory)))OpenInventory();
+   GUI.enabled=usable&&!runtime.Combat.Active&&runtime.State.Quantity("invMap")>0;
+   if(HudIconButton(new Rect(x,60,w,h),gameRuntime.IsSequel?"co":"gz",BindingHint("Map", PCAction.Map))){if(gameRuntime.IsSequel)OpenSequelMap();else{runtime.OpenCurrentMap();preparingRoom=IsMapView;}}
+   DrawCombatHudButtons(new Rect(-(wing+w)/2,68,w,h),new Rect(x,108,w,h),usable);
+   GUI.enabled=enabled&&ready;if(HudIconButton(new Rect(x,156,w,h),null,T("Menu")))pauseOpen=true;
    GUI.enabled=enabled;
   }
   void DrawMapControls(){
@@ -1311,12 +1469,13 @@ namespace SilentHillPort.Unity {
    var text=dialogueSkin.Text(runtime.State);GUI.Label(new Rect(20,34,216,18),T("Inventory"),dialogueSkin.Text(runtime.State,true));
    const int pageSize=12;int pages=Mathf.Max(1,(items.Count+pageSize-1)/pageSize);inventoryPage=Mathf.Clamp(inventoryPage,0,pages-1);
    var wheel=Event.current;
-   if(GUI.enabled&&pages>1&&wheel.type==EventType.ScrollWheel&&new Rect(8,24,240,224).Contains(wheel.mousePosition))
+   if(GUI.enabled&&pages>1&&PCGamepadInput.Type(wheel)==EventType.ScrollWheel&&new Rect(8,24,240,224).Contains(PCGamepadInput.Position))
    {
        if(wheel.delta.y!=0)MoveInventorySelection(-1,wheel.delta.y>0?1:-1);
-       wheel.Use();
+       PCGamepadInput.Use(wheel);
    }
    for(int i=0;i<pageSize;i++){int index=inventoryPage*pageSize+i;var r=new Rect(20+(i%4)*54,54+(i/4)*39,50,36);if(index>=items.Count)continue;var item=items[index];
+    if(PCGamepadInput.Active && PCGamepadInput.CursorMoved && Event.current.type==EventType.Repaint && r.Contains(PCGamepadInput.Position))selectedItem=index;
     var old=GUI.color;GUI.color=InterfacePalette.Tint(index==selectedItem?new Color32(124,116,98,255):new Color32(210,201,159,255));GUI.DrawTexture(r,white);GUI.color=old;
     if(item.Graphic!=null&&images.TryGetValue(item.Graphic,out var icon)){float k=Mathf.Min(1,Mathf.Min(44f/W(icon),30f/H(icon)));GUI.DrawTexture(new Rect(r.center.x-W(icon)*k/2,r.center.y-H(icon)*k/2,W(icon)*k,H(icon)*k),icon);}else GUI.Label(r,item.Name,text);
     if(item.Quantity>1){var quantityStyle=new GUIStyle(text){alignment=TextAnchor.MiddleRight,padding=new RectOffset(0,0,0,0)};GUI.Label(new Rect(r.x+25,r.y+22,23,14),item.Quantity.ToString(),quantityStyle);}
@@ -1325,10 +1484,12 @@ namespace SilentHillPort.Unity {
    bool enabled=GUI.enabled;if(pages>1){GUI.enabled=enabled&&inventoryPage>0;if(Arrow(new Rect(20,174,30,20),"inv_arrowLeft","<")){inventoryPage--;selectedItem=inventoryPage*pageSize;}GUI.enabled=enabled&&inventoryPage+1<pages;if(Arrow(new Rect(206,174,30,20),"inv_arrowRight",">")){inventoryPage++;selectedItem=inventoryPage*pageSize;}GUI.enabled=enabled;
    GUI.Label(new Rect(100,176,70,18),(inventoryPage+1)+" / "+pages,text);}
    if(items.Count>0){selectedItem=Mathf.Clamp(selectedItem,0,items.Count-1);var item=items[selectedItem];GUI.Label(new Rect(20,195,216,24),item.Name+(item.Quantity>1?" x"+item.Quantity:""),text);
-    if(ActionButton(new Rect(20,220,70,22),T("Examine"))){ExamineSelectedInventoryItem();return;}
-    GUI.enabled=enabled&&(target!=null||item.Special);bool use=ActionButton(new Rect(94,220,70,22),T("Use"));GUI.enabled=enabled;if(use){UseSelectedInventoryItem();return;}
+    if (PCGamepadInput.Active) { PCGamepadInput.Prompt(new Rect(20,220,72,22),PadGlyph.South,T("Examine"),text); PCGamepadInput.Prompt(new Rect(94,220,72,22),PadGlyph.West,T("Use"),text); }
+    else { if(ActionButton(new Rect(20,220,70,22),T("Examine"))){ExamineSelectedInventoryItem();return;}
+    GUI.enabled=enabled&&(target!=null||item.Special);bool use=ActionButton(new Rect(94,220,70,22),T("Use"));GUI.enabled=enabled;if(use){UseSelectedInventoryItem();return;} }
    }else GUI.Label(new Rect(20,195,216,20),T("No items"),text);
-   if (ActionButton(new Rect(168, 220, 68, 22), new GUIContent(T("Back")), ""))
+   if (PCGamepadInput.Active) PCGamepadInput.Prompt(new Rect(168,220,68,22),PadGlyph.East,T("Exit"),text);
+   else if (ActionButton(new Rect(168, 220, 68, 22), new GUIContent(T("Back")), ""))
    {
        inventoryOpen = false;
        audioPlayer?.UIHook("ui.inventory.close", "ui.back");
@@ -1336,13 +1497,99 @@ namespace SilentHillPort.Unity {
   }
   bool Arrow(Rect r,string id,string fallback){return images.TryGetValue(id,out var t)?ActionButton(r,new GUIContent(t)):ActionButton(r,fallback);}
   void DrawGateSelection(){if(runtime.RoomId!="gatePuzzle"||ScriptValue.Int(runtime.State.Get("ok"))==0)return;int i=runtime.Gate.Selected;if(i<0)return;var d=runtime.Objects[i+5].Definition;var old=GUI.color;GUI.color=new Color32(0,128,137,255);GUI.DrawTexture(new Rect(d.X,d.Y,d.A,2),white);GUI.DrawTexture(new Rect(d.X,d.Y+d.B-2,d.A,2),white);GUI.DrawTexture(new Rect(d.X,d.Y,2,d.B),white);GUI.DrawTexture(new Rect(d.X+d.A-2,d.Y,2,d.B),white);GUI.color=old;}
-  bool GateInput(){var e=Event.current;if(e.type!=EventType.MouseDown||e.button!=0)return false;
-   var pos=e.mousePosition;
+  bool GateInput(){var e=Event.current;if(PCGamepadInput.Type(e)!=EventType.MouseDown||PCGamepadInput.ButtonIndex(e)!=0)return false;
+   var pos=PCGamepadInput.Position;
    for(int i=0;i<4;i++){var d=runtime.Objects[i+5].Definition;
-    if(new Rect(d.X,d.Y,d.A+1,d.B+1).Contains(pos)){trace.WriteLine("GATE INPUT pillar="+i+" x="+pos.x+" y="+pos.y);e.Use();runtime.GateClick(runtime.Objects[i+9]);return true;}}
+    if(new Rect(d.X,d.Y,d.A+1,d.B+1).Contains(pos)){trace.WriteLine("GATE INPUT pillar="+i+" x="+pos.x+" y="+pos.y);PCGamepadInput.Use(e);runtime.GateClick(runtime.Objects[i+9]);return true;}}
    return false;
   }
-  bool Hit(RoomObjectState o,Vector2 pos){var d=o.Definition;if(!o.Active||!o.Eligible||d.Script==null)return false;if(runtime.RoomId=="gatePuzzle"&&d.Index>=5&&d.Index<=8)return false;if(gameRuntime.IsSequel&&d.Type==4)return false;if(gameRuntime.IsSequel&&ReferenceEquals(o,sequelPuzzleExit))return false;if(d.Type==2||d.Type==4||d.Type==3){var bounds=new Rect(d.X,d.Y,d.A+1,d.B+1);if(gameRuntime.IsSequel&&d.Type==2&&bounds.yMax>=SceneHeight&&runtime.HasSlot(o,30)&&runtime.HasSlot(o,32))bounds.yMin=Mathf.Max(0,bounds.yMax-Mathf.Max(18,bounds.height));if(!gameRuntime.IsSequel&&bounds.yMax>=255&&NavigationCursor(o)!=null){if(PuzzleExitScript()!=null||IsMapView)return false;float height=bounds.height*1.75f;bounds.yMin=Mathf.Max(0,bounds.yMax-height);}return bounds.Contains(pos);}if(runtime.RoomId=="gatePuzzle"&&d.Type==1&&d.Index>=9&&d.Index<=12)return new Rect(d.X-10,117,21,63).Contains(pos);if(d.Type!=1||!runtime.HasSlot(o,32)&&!runtime.HasSlot(o,9)&&!runtime.HasSlot(o,10)&&!runtime.HasSlot(o,17)&&!(gameRuntime.IsSequel&&(runtime.HasSlot(o,11)||runtime.HasSlot(o,12)||runtime.HasSlot(o,13)||runtime.HasSlot(o,15))))return false;string id=ScriptValue.Str(o.Graphic);if(id==null||!images.TryGetValue(id,out var t))return false;var a=anchors[id];if(gameRuntime.IsSequel){int w=W(t),h=H(t),dx=a.x,dy=a.y;switch(d.A){case 1:dx=w-a.x;break;case 2:dx=h-a.y;dy=a.x;break;case 3:dx=h-a.y;dy=w-a.x;break;case 4:dx=w-a.x;dy=h-a.y;break;case 5:dy=h-a.y;break;case 6:dx=a.y;dy=w-a.x;break;case 7:dx=a.y;dy=a.x;break;}bool swap=d.A==2||d.A==3||d.A==6||d.A==7;return new Rect(d.X-dx,d.Y-dy,swap?h:w,swap?w:h).Contains(pos);}return new Rect(d.X-(d.A==1?W(t)-a.x:a.x),d.Y-a.y,W(t),H(t)).Contains(pos);}
-  void OnDestroy(){InterfacePalette.Clear();worldAtmosphere.Dispose();ReleaseExpandedMaps();borrowedTimingArt?.Dispose();ReleaseBorrowedNotebook();ReleaseBorrowedSelector();ReleaseSequelInteractionIcons();ReleaseEnhancedCombatResources();paletteDatabase?.Dispose();if(sideHud!=null)Destroy(sideHud);if(sequelLeftHud!=null)Destroy(sequelLeftHud);if(sequelRightHud!=null)Destroy(sequelRightHud);if(titleDoll!=null)Destroy(titleDoll);if(titleLogo!=null)Destroy(titleLogo);trace?.Dispose();foreach(var t in images.Values)Destroy(t);foreach(var t in temporaryHudIcons.Values)Destroy(t);foreach(var t in transformedRoomImages.Values)Destroy(t);}
+  bool Hit(RoomObjectState o,Vector2 pos)=>TryHitBounds(o,out var bounds)&&bounds.Contains(pos);
+  private bool IsDirectNameplateControl(RoomObjectState o) => gameRuntime.IsSequel &&
+      runtime.RoomId=="puzzleNamePlate" && Orphan2PuzzleControls.IsNameplateControl(runtime,o);
+  private RoomObjectState FindHitObject(Vector2 position)
+  {
+      // Direct puzzle controls take precedence over overlapping examine regions.
+      // All other rooms keep original reverse draw-order priority.
+      var hits=runtime.Objects.AsEnumerable().Reverse().Where(o=>Hit(o,position));
+      if(gameRuntime.IsSequel&&runtime.RoomId=="puzzleNamePlate")
+      {
+          var direct=hits.FirstOrDefault(IsDirectNameplateControl);
+          if(direct!=null)return direct;
+      }
+      return hits.FirstOrDefault();
+  }
+  private string PuzzleView => "room-puzzle:"+runtime.RoomId;
+  private bool DrawPuzzleInput()
+  {
+      if(inventoryOpen||target!=null)return false;
+      bool puzzle=IsSequelPuzzle||PuzzleExitScript()!=null||runtime.RoomId=="gatePuzzle";
+      if(!puzzle)return false;
+      PCGamepadInput.BeginPuzzleTargets(PuzzleView);
+      try
+      {
+          if(PCGamepadInput.CollectingPuzzleTargets&&!runtime.Busy&&GUI.enabled)
+          {
+              // Resolve the exit first, so it cannot compete with its replacement button.
+              var puzzleExit=FindPuzzleExitObject();
+              // Cache bounds once per repaint: some old navigation hitboxes
+              // consult an existing read-only action property when calculated.
+              var candidates=new List<(RoomObjectState item,Rect bounds)>();
+              foreach(var obj in runtime.Objects.AsEnumerable().Reverse())
+                  if(TryHitBounds(obj,out Rect box))
+                  {
+                      box=Rect.MinMaxRect(Mathf.Max(0,box.xMin),Mathf.Max(0,box.yMin),Mathf.Min(SceneWidth,box.xMax),Mathf.Min(SceneHeight,box.yMax));
+                      if(box.width>0&&box.height>0)candidates.Add((obj,box));
+                  }
+              RoomObjectState OwnerAt(Vector2 pos)
+              {
+                  // The synthetic close button owns this area, not the
+                  // original hotspot underneath it.
+                  if((puzzleExit!=null||gameRuntime.IsSequel&&runtime.RoomId=="lightWaitingRoomDrawing"&&runtime.History.Count>0) &&
+                      new Rect(4,4,26,26).Contains(ToDisplay(pos)))return null;
+                  if(gameRuntime.IsSequel&&runtime.RoomId=="puzzleNamePlate")
+                      foreach(var candidate in candidates)
+                          if(candidate.bounds.Contains(pos)&&IsDirectNameplateControl(candidate.item))return candidate.item;
+                  foreach(var candidate in candidates)
+                      if(candidate.bounds.Contains(pos))return candidate.item;
+                  return null;
+              }
+              foreach(var candidate in candidates)
+              {
+                  var obj=candidate.item;var bounds=candidate.bounds;
+                  if(ReferenceEquals(obj,puzzleExit))continue;
+                  if(!runtime.HasSlot(obj,32) && !runtime.HasSlot(obj,9) && !runtime.HasSlot(obj,10) &&
+                      !runtime.HasSlot(obj,11) && !runtime.HasSlot(obj,12) && !runtime.HasSlot(obj,13) &&
+                      !runtime.HasSlot(obj,15) && !runtime.HasSlot(obj,16) && !runtime.HasSlot(obj,17))continue;
+                  Vector2 point=bounds.center;
+                  if(!ReferenceEquals(OwnerAt(point),obj))
+                  {
+                      bool found=false;float nearest=float.MaxValue;
+                      for(int iy=1;iy<=3;iy++)for(int ix=1;ix<=3;ix++)
+                      {
+                          var samplePoint=new Vector2(bounds.x+bounds.width*ix/4f,bounds.y+bounds.height*iy/4f);
+                          if(!ReferenceEquals(OwnerAt(samplePoint),obj))continue;
+                          float d=(samplePoint-bounds.center).sqrMagnitude;
+                          if(d<nearest){nearest=d;point=samplePoint;found=true;}
+                      }
+                      if(!found)continue;
+                  }
+                  var display=ToDisplay(point);
+                  if(InsideRoom(display))PCGamepadInput.RegisterPuzzleTarget(new Rect(display.x-.5f,display.y-.5f,1,1));
+              }
+              if(runtime.RoomId=="gatePuzzle"&&runtime.Objects.Count>=13)
+                  for(int i=0;i<4;i++)
+                  {
+                      var d=runtime.Objects[i+5].Definition;
+                      PCGamepadInput.RegisterPuzzleTarget(new Rect(d.X,d.Y,d.A+1,d.B+1));
+                  }
+          }
+          if(DrawPuzzleExit())return true;
+          if(runtime.RoomId=="gatePuzzle"&&runtime.Objects.Count>=13&&GateInput())return true;
+          return false;
+      }
+      finally {PCGamepadInput.EndPuzzleTargets();}
+  }
+  bool TryHitBounds(RoomObjectState o,out Rect bounds){bounds=default;var d=o.Definition;if(!o.Active||!o.Eligible||d.Script==null)return false;if(runtime.RoomId=="gatePuzzle"&&d.Index>=5&&d.Index<=8)return false;if(gameRuntime.IsSequel&&d.Type==4)return false;if(gameRuntime.IsSequel&&ReferenceEquals(o,sequelPuzzleExit))return false;if(d.Type==2||d.Type==4||d.Type==3){bounds=new Rect(d.X,d.Y,d.A+1,d.B+1);if(gameRuntime.IsSequel&&d.Type==2&&bounds.yMax>=SceneHeight&&runtime.HasSlot(o,30)&&runtime.HasSlot(o,32))bounds.yMin=Mathf.Max(0,bounds.yMax-Mathf.Max(18,bounds.height));if(!gameRuntime.IsSequel&&bounds.yMax>=255&&NavigationCursor(o)!=null){if(PuzzleExitScript()!=null||IsMapView)return false;float height=bounds.height*1.75f;bounds.yMin=Mathf.Max(0,bounds.yMax-height);}return bounds.width>0&&bounds.height>0;}if(runtime.RoomId=="gatePuzzle"&&d.Type==1&&d.Index>=9&&d.Index<=12){bounds=new Rect(d.X-10,117,21,63);return true;}if(d.Type!=1||!runtime.HasSlot(o,32)&&!runtime.HasSlot(o,9)&&!runtime.HasSlot(o,10)&&!runtime.HasSlot(o,17)&&!(gameRuntime.IsSequel&&(runtime.HasSlot(o,11)||runtime.HasSlot(o,12)||runtime.HasSlot(o,13)||runtime.HasSlot(o,15))))return false;string id=ScriptValue.Str(o.Graphic);if(id==null||!images.TryGetValue(id,out var t))return false;var a=anchors[id];if(gameRuntime.IsSequel){int w=W(t),h=H(t),dx=a.x,dy=a.y;switch(d.A){case 1:dx=w-a.x;break;case 2:dx=h-a.y;dy=a.x;break;case 3:dx=h-a.y;dy=w-a.x;break;case 4:dx=w-a.x;dy=h-a.y;break;case 5:dy=h-a.y;break;case 6:dx=a.y;dy=w-a.x;break;case 7:dx=a.y;dy=a.x;break;}bool swap=d.A==2||d.A==3||d.A==6||d.A==7;bounds=new Rect(d.X-dx,d.Y-dy,swap?h:w,swap?w:h);return bounds.width>0&&bounds.height>0;}bounds=new Rect(d.X-(d.A==1?W(t)-a.x:a.x),d.Y-a.y,W(t),H(t));return bounds.width>0&&bounds.height>0;}
+  void OnDestroy(){dialogueSkin?.Dispose();InterfacePalette.Clear();worldAtmosphere.Dispose();ReleaseExpandedMaps();borrowedTimingArt?.Dispose();ReleaseBorrowedNotebook();ReleaseBorrowedSelector();ReleaseSequelInteractionIcons();ReleaseEnhancedCombatResources();paletteDatabase?.Dispose();if(sideHud!=null)Destroy(sideHud);if(sequelLeftHud!=null)Destroy(sequelLeftHud);if(sequelRightHud!=null)Destroy(sequelRightHud);if(titleDoll!=null)Destroy(titleDoll);if(titleLogo!=null)Destroy(titleLogo);trace?.Dispose();foreach(var t in images.Values)Destroy(t);foreach(var t in temporaryHudIcons.Values)Destroy(t);foreach(var t in transformedRoomImages.Values)Destroy(t);}
  }
 }

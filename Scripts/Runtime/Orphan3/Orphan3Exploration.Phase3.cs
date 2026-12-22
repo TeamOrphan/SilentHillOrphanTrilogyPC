@@ -195,6 +195,7 @@ namespace SilentHillPort.Orphan3
             {
                 var snapshot = game.Checkpoints.Load();
                 snapshot.Apply(S, T);
+                CancelExplorationReload(false);
                 Combat.Reset();
                 Messages.Clear();
                 sequences.Clear();

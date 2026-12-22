@@ -23,6 +23,7 @@ namespace SilentHillPort.Unity
             if (optionPage == 6) { SetOptionPage(3); return; }
             if (optionPage == 7) { SetOptionPage(1); return; }
             if (optionPage == 8) { SetOptionPage(2); return; }
+            if (optionPage == 9) { SetOptionPage(3); return; }
             SavePreferences();
             if (optionPage != 0) { SetOptionPage(0); return; }
             optionsOpen = false;
@@ -42,7 +43,7 @@ namespace SilentHillPort.Unity
             if (optionClearFocus) { GUI.FocusControl(""); GUIUtility.keyboardControl=0; optionClearFocus=false; }
             if (controlsOpen) { DrawControls(); return; }
             int page = optionPage;
-            string[] headings = { "Options", "Display Options", "Audio Options", "Gameplay Options", "Advanced Audio Options", "Shared SoundFont", "Critical Timing Visuals", "Post-Processing", "Combat Radio" };
+            string[] headings = { "Options", "Display Options", "Audio Options", "Gameplay Options", "Advanced Audio Options", "Shared SoundFont", "Critical Timing Visuals", "Post-Processing", "Combat Radio", "Controller Settings" };
             MenuPanel(headings[page]);
             var label = dialogueSkin.Text(runtime.State);
             Rect Row(int i) => new Rect(28, 43 + i * (page == 1 ? 19 : 23), 200, page == 1 ? 17 : 21);
@@ -128,8 +129,9 @@ namespace SilentHillPort.Unity
                 if (ActionButton(new Rect(28,158,98,21),"Classic Preset")) ApplyLocalPreset(false);
                 if (ActionButton(new Rect(130,158,98,21),"Enhanced Preset")) ApplyLocalPreset(true);
                 GUI.enabled = enabled;
-
+                if (ActionButton(new Rect(28,183,200,21), "Controller Settings")) SetOptionPage(9);
             }
+            else if (page == 9) ControllerOptions.Draw(new Rect(28,43,200,150),ActionButton,label);
             else if (page == 4)
             {
                 replacementMixer.Draw(new Rect(18,40,220,198),ActionButton,label);

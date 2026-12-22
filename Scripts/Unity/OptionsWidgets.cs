@@ -10,7 +10,7 @@ namespace SilentHillPort.Unity
         public static float Slider(Rect r, string text, float value, float min, float max, GUIStyle label)
         {
             GUI.Label(new Rect(r.x, r.y, r.width*.54f, r.height), text, label);
-            return GUI.HorizontalSlider(new Rect(r.x+r.width*.55f,r.y+3,r.width*.45f,r.height-3), value,min,max);
+            return PCGamepadInput.Slider(new Rect(r.x+r.width*.55f,r.y+3,r.width*.45f,r.height-3), value,min,max);
         }
         public static void PreferenceVolume(Rect r, int game, string key, GUIStyle label)
         {

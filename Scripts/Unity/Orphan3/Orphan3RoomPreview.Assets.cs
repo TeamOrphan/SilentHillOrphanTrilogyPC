@@ -7,7 +7,8 @@ namespace SilentHillPort.Unity
 {
     public sealed partial class Orphan3RoomPreview
     {
-        private int examineReturnItem = -1, examineArea, examineFacing, examineEvent, examineWorld;
+        private int examineReturnItem = -1, examineArea, examineFacing, examineEvent, examineWorld, examineLayout;
+        private int examineTargetId = -1, examineTargetKind = -1;
         private bool examineEventActive;
         private int mapFloor = 1;
         private bool assetInspector;

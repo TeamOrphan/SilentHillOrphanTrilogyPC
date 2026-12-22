@@ -136,24 +136,34 @@ namespace SilentHillPort.Unity
             return true;
         }
 
+        private Rect SequelOmsAt(Vector2 center, Rect rect)
+        {
+            float scale = Mathf.Min(1f, 92f / Mathf.Max(sequelOmsMenuRect.width, sequelOmsMenuRect.height));
+            return new Rect(center.x + rect.x * scale, center.y + rect.y * scale,
+                rect.width * scale, rect.height * scale);
+        }
+
         private bool DrawSequelOmsSelector(Vector2 center, bool canAct, bool eye, int hand)
         {
             if (!HasSequelOmsArt || sequelOmsHitRects == null) return false;
-            // Fit original logical sprite dimensions into the existing cursor
-            // menu. No change to the room projection or hit-selection scripts.
-            float scale = Mathf.Min(1f, 92f / Mathf.Max(sequelOmsMenuRect.width, sequelOmsMenuRect.height));
-            Rect At(Rect rect) => new Rect(center.x + rect.x * scale, center.y + rect.y * scale,
-                rect.width * scale, rect.height * scale);
+            // Share the native hit layout with the controller's directional focus.
+            Rect At(Rect rect) => SequelOmsAt(center, rect);
             bool[] available = { canAct && eye, canAct && !IsMapView && runtime.State.Inventory.Count > 0,
                 canAct && hand != 0 };
             GUI.DrawTexture(At(sequelOmsMenuRect), InterfacePalette.TextureFor(images[OmsMenu]));
             if (images.TryGetValue(OmsSelected, out var highlight))
             {
                 for (int i = 0; i < available.Length; i++)
-                    if (available[i] && At(sequelOmsHitRects[i]).Contains(Event.current.mousePosition))
+                    if (available[i] && At(sequelOmsHitRects[i]).Contains(PCGamepadInput.Position))
                         GUI.DrawTexture(At(sequelOmsHitRects[i]), highlight);
             }
             GUI.DrawTexture(At(sequelOmsSymbolsRect), InterfacePalette.TextureFor(images[OmsSymbols]));
+            if (!images.ContainsKey(OmsSelected))
+            {
+                for (int i = 0; i < available.Length; i++)
+                    if (available[i] && At(sequelOmsHitRects[i]).Contains(PCGamepadInput.Position))
+                        DrawControllerSelectorOutline(At(sequelOmsHitRects[i]));
+            }
 
             bool previousEnabled = GUI.enabled;
             try

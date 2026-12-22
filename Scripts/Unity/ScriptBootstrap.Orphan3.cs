@@ -25,6 +25,10 @@ namespace SilentHillPort.Unity
         public Vector2 orphan3Cursor3aPointerOffset = Vector2.zero;
         [SerializeField, HideInInspector] private bool orphan3CursorOffsetsMigrated;
 
+        [Header("Orphan 3 puzzle diagnostics")]
+        [Tooltip("Optional imported localization entry for the pearl note. -1 uses automatic detection. Read live during play.")]
+        public int orphan3PearlClueLocalizationIndex = -1;
+
         private void OnValidate()
         {
             MigrateOrphan3CursorOffsets();
@@ -57,10 +61,13 @@ namespace SilentHillPort.Unity
                     return;
                 }
                 CreateModCatalog().Apply();
+                ControllerPromptAssets.Configure(GameDataRoot);
                 AtmosphereOptions.Reload();
                 ResourceResolver.GraphicsOverridesEnabled = TrilogyPreferences.Graphics(2);
                 // Never enter the boolean legacy factory or its script/room audits.
                 var game = new Orphan3GameRuntime(root, PlayerPrefs.GetString("SilentHillPort.sh3.Language", language));
+                game.Localization.PCKeyFormatter = PCKeyBindings.Format;
+                game.Localization.UseGamepadOverrides = () => PCGamepadInput.Active;
                 Localization = null;
                 Database = null;
                 session = new GameObject("Silent Hill Orphan 3 session");

@@ -6,6 +6,14 @@ namespace SilentHillPort.Core
     /// <summary>PC input adapters for original room-object puzzle actions.</summary>
     public static class Orphan2PuzzleControls
     {
+        public static bool IsNameplateScript(string id) => id=="7y"||id=="81"||id=="83";
+
+        public static bool IsNameplateControl(RoomRuntime room, RoomObjectState item)
+        {
+            return item != null && item.Active && item.Eligible &&
+                IsNameplateScript(item.Definition.Script) && room.HasSlot(item,32);
+        }
+
         public static bool IsPuzzle(RoomRuntime room)
         {
             // The authored puzzle scenes use named rooms. Recognize the
@@ -42,7 +50,7 @@ namespace SilentHillPort.Core
                 case "puzzleScalpel": script = "ad"; break;
             }
             var candidates = room.Objects.Where(o => o.Definition.Type == 2 &&
-                room.HasSlot(o, 32)).ToArray();
+                room.HasSlot(o, 32) && !(room.RoomId=="puzzleNamePlate" && IsNameplateScript(o.Definition.Script))).ToArray();
             if (script != null)
             {
                 var known = candidates.FirstOrDefault(o => o.Definition.Script == script);

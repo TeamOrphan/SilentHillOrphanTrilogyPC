@@ -90,7 +90,7 @@ namespace SilentHillPort.Orphan3
         }
         public void ReloadOverrides()
         {
-            overrides = StringOverrides.Load(root, "sh3", Language, Entries.Length, message =>
+            Action<string> warning = message =>
             {
                 try
                 {
@@ -100,13 +100,53 @@ namespace SilentHillPort.Orphan3
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
-            });
+            };
+            overrides = StringOverrides.Load(root, "sh3", Language, Entries.Length, warning);
+            gamepadOverrides = StringOverrides.Load(root, "sh3", Language, Entries.Length, warning, null, true);
         }
-        public bool TryOverride(int index, out string text) => overrides.TryGetValue(index, out text);
+        public Func<string, string> PCKeyFormatter { get; set; }
+        public Func<bool> UseGamepadOverrides { get; set; }
+        private Dictionary<int,string> gamepadOverrides = new Dictionary<int,string>();
+
+        public bool TryOverride(int index, out string text)
+        {
+            if (!(UseGamepadOverrides?.Invoke() == true ? gamepadOverrides : overrides).TryGetValue(index, out text)) return false;
+            if (PCKeyFormatter != null) text = PCKeyFormatter(text);
+            return true;
+        }
+        public string ResolveDisplay(int index, Func<string,string> formatter)
+        {
+            if ((UseGamepadOverrides?.Invoke() == true ? gamepadOverrides : overrides).TryGetValue(index, out var text))
+                return formatter == null ? text : formatter(text);
+            return index >= 0 && index < Entries.Length ? Entries[index] : "[LOC " + index + "]";
+        }
         public string Resolve(int index)
         {
             if (TryOverride(index, out string text)) return text;
             return index >= 0 && index < Entries.Length ? Entries[index] : "[LOC " + index + "]";
+        }
+        // The imported banks share identifiers. Find an unambiguous reference
+        // entry in English, then the caller resolves the same ID in the selected
+        // language. No original strings are distributed with the port.
+        public int FindUniqueEnglishEntry(params string[] terms)
+        {
+            if (terms == null || terms.Length == 0) return -1;
+            try
+            {
+                string[] english = Language == "en" ? Entries :
+                    Decode(File.ReadAllBytes(ResourceResolver.Resolve(root,"sh3/raw/TRAD_english.loc")));
+                int match = -1;
+                for (int i = 0; i < english.Length; i++)
+                {
+                    if (!terms.All(t => english[i].IndexOf(t,StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                    if (match >= 0) return -1;
+                    match = i;
+                }
+                return match;
+            }
+            catch (InvalidDataException) { return -1; }
+            catch (IOException) { return -1; }
+            catch (UnauthorizedAccessException) { return -1; }
         }
         public static string[] Decode(byte[] data)
         {

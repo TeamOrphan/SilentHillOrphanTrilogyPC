@@ -107,7 +107,7 @@ namespace SilentHillPort.Unity
         {
             if (!Open) return;
             float w = bounds.width, h = bounds.height;
-            GUI.BeginGroup(bounds);
+            PCGamepadInput.BeginGroup(bounds);
             try
             {
                 float small = Mathf.Max(16, h / 17f);
@@ -141,7 +141,7 @@ namespace SilentHillPort.Unity
                     GUI.Label(new Rect(0,y,w*.80f,small), entry.Hook, tiny);
                     GUI.Label(new Rect(w*.81f,y,w*.19f,small), Mathf.RoundToInt(entry.Volume*100)+"%", tiny);
                     bool old = GUI.enabled; GUI.enabled = old && !string.IsNullOrWhiteSpace(entry.Files);
-                    float next = GUI.HorizontalSlider(new Rect(0,y+small,w*.62f,small),entry.Volume,0,1);
+                    float next = PCGamepadInput.Slider(new Rect(0,y+small,w*.62f,small),entry.Volume,0,1);
                     if (!Mathf.Approximately(entry.Volume,next)) Change(entry,next);
                     if (button(new Rect(w*.64f,y+small,w*.17f,small), "Play")) { previewEntry = entry; audio?.PreviewReplacement(Path.GetDirectoryName(choices[choice].Path),entry,entry.Volume); }
                     if (button(new Rect(w*.83f,y+small,w*.17f,small), "100%")) Change(entry,1);
@@ -160,7 +160,7 @@ namespace SilentHillPort.Unity
                 GUI.Label(new Rect(0,bottom+small*2,w,small), message, tiny);
                 if (button(new Rect(0,bottom+small*3,w,small),"Back")) Back();
             }
-            finally { GUI.EndGroup(); }
+            finally { PCGamepadInput.EndGroup(); }
         }
     }
 }

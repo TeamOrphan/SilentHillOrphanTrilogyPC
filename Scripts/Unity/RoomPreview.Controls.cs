@@ -56,6 +56,7 @@ namespace SilentHillPort.Unity
             if (Time.frameCount <= captureFrame) return true;
             captureConsumedFrame = Time.frameCount;
             var action = captureAction.Value;
+            if (PCGamepadInput.BackPressed) { captureAction = null; audioPlayer?.UIHook("ui.back", "ui.select"); return true; }
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (action == PCAction.Back && PCKeyBindings.Get(action, 1 - captureSlot) != KeyCode.Escape)
@@ -148,6 +149,6 @@ namespace SilentHillPort.Unity
             GUI.enabled = menuEnabled;
         }
 
-        private string BindingHint(string label, PCAction action) => T(label) + " (" + PCKeyBindings.Describe(action) + ")";
+        private string BindingHint(string label, PCAction action) => T(label) + " (" + (PCGamepadInput.Active ? PCGamepadInput.Describe(action) ?? PCKeyBindings.Describe(action) : PCKeyBindings.Describe(action)) + ")";
     }
 }

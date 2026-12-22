@@ -11,7 +11,7 @@ namespace SilentHillPort.Unity
             if (Event.current.type != EventType.Repaint || !PointerDebugOverlay.Enabled(2) || diagnostics || pauseOpen)
                 return;
 
-            Vector2 mouse = Event.current.mousePosition;
+            Vector2 mouse = PCGamepadInput.Position;
             Vector2 local = mouse - new Vector2(roomX, roomY);
             Vector2 native = local;
             string space = "UI";

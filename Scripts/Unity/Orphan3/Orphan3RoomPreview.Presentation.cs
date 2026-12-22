@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using UnityEngine;
 using SilentHillPort.Orphan3;
+using SilentHillPort.Core;
 
 namespace SilentHillPort.Unity
 {
@@ -27,19 +28,19 @@ namespace SilentHillPort.Unity
             var style = PanelText(12);
             style.padding = new RectOffset(0, 0, 0, 0);
             float contentWidth = bounds.width;
-            float textHeight = style.CalcHeight(new GUIContent(text), contentWidth);
+            float textHeight = ControllerPromptText.Height(text,contentWidth,style);
             bool scroll = textHeight > bounds.height;
             if (scroll)
             {
                 contentWidth = Mathf.Max(1, bounds.width - 18);
-                textHeight = style.CalcHeight(new GUIContent(text), contentWidth);
+                textHeight = ControllerPromptText.Height(text,contentWidth,style);
             }
             messageScrollMax = Mathf.Max(0, textHeight - bounds.height);
             var ev = Event.current;
-            if (scroll && ev.type == EventType.ScrollWheel && bounds.Contains(ev.mousePosition))
+            if (scroll && PCGamepadInput.Type(ev) == EventType.ScrollWheel && bounds.Contains(PCGamepadInput.Position))
             {
                 messageScroll.y += ev.delta.y * 12;
-                ev.Use();
+                PCGamepadInput.Use(ev);
             }
             if (scroll)
             {
@@ -52,26 +53,26 @@ namespace SilentHillPort.Unity
                 float travel = track.height - thumbHeight;
                 messageScroll.y = Mathf.Clamp(messageScroll.y, 0, messageScrollMax);
                 int id = GUIUtility.GetControlID(48130, FocusType.Passive, track);
-                if ((ev.type == EventType.MouseDown && ev.button == 0 && track.Contains(ev.mousePosition)) ||
-                    (ev.type == EventType.MouseDrag && GUIUtility.hotControl == id))
+                if ((PCGamepadInput.Type(ev) == EventType.MouseDown && PCGamepadInput.ButtonIndex(ev) == 0 && track.Contains(PCGamepadInput.Position)) ||
+                    (PCGamepadInput.Type(ev) == EventType.MouseDrag && GUIUtility.hotControl == id))
                 {
                     GUIUtility.hotControl = id;
-                    messageScroll.y = travel > 0 ? messageScrollMax * Mathf.Clamp01((ev.mousePosition.y - track.y - thumbHeight / 2) / travel) : 0;
-                    ev.Use();
+                    messageScroll.y = travel > 0 ? messageScrollMax * Mathf.Clamp01((PCGamepadInput.Position.y - track.y - thumbHeight / 2) / travel) : 0;
+                    PCGamepadInput.Use(ev);
                 }
-                else if (ev.type == EventType.MouseUp && GUIUtility.hotControl == id)
+                else if (PCGamepadInput.Type(ev) == EventType.MouseUp && GUIUtility.hotControl == id)
                 {
                     GUIUtility.hotControl = 0;
-                    ev.Use();
+                    PCGamepadInput.Use(ev);
                 }
                 var thumb = new Rect(x, track.y + (messageScrollMax > 0 ? travel * messageScroll.y / messageScrollMax : 0), 16, thumbHeight);
-                Notebook.Draw(thumb, true, thumb.Contains(ev.mousePosition) || GUIUtility.hotControl == id);
+                Notebook.Draw(thumb, true, thumb.Contains(PCGamepadInput.Position) || GUIUtility.hotControl == id);
             }
             messageScroll.x = 0;
             messageScroll.y = Mathf.Clamp(messageScroll.y, 0, messageScrollMax);
-            GUI.BeginGroup(new Rect(bounds.x, bounds.y, contentWidth, bounds.height));
-            GUI.Label(new Rect(0, -messageScroll.y, contentWidth, Mathf.Max(textHeight, bounds.height)), text, style);
-            GUI.EndGroup();
+            PCGamepadInput.BeginGroup(new Rect(bounds.x, bounds.y, contentWidth, bounds.height));
+            try { ControllerPromptText.Draw(new Rect(0, -messageScroll.y, contentWidth, Mathf.Max(textHeight, bounds.height)), text, style); }
+            finally { PCGamepadInput.EndGroup(); }
         }
 
         private bool DrawMenuArt(Rect bounds)
@@ -109,6 +110,27 @@ namespace SilentHillPort.Unity
         private void DrawPolishedTitle(float w, float h)
         {
             Fill(new Rect(0, 0, w, h), Color.black);
+            if(continueConfirmation)
+            {
+                float pw=Mathf.Min(240,w-8);
+                var panel=new Rect((w-pw)/2,(h-136)/2,pw,136);
+                DrawTiledPanel(panel);
+                string Local(string key)=>PCInterfaceLocalization.Resolve(runtime.Localization.Language,key);
+                var style=PanelText(11,TextAnchor.MiddleCenter);
+                GUI.Label(new Rect(panel.x+12,panel.y+8,pw-24,24),Local("Continue checkpoint?"),PanelText(14,TextAnchor.MiddleCenter));
+                GUI.Label(new Rect(panel.x+12,panel.y+37,pw-24,25),Local("Character: ")+(continueCharacter??Local("Unknown")),style);
+                GUI.Label(new Rect(panel.x+12,panel.y+63,pw-24,24),Local("Area: ")+continueRoom,style);
+                var cancel=new Rect(panel.x+12,panel.y+99,(pw-26)/2,26);
+                var proceed=new Rect(cancel.xMax+2,cancel.y,cancel.width,cancel.height);
+                if(PCGamepadInput.Active)
+                {
+                    PCGamepadInput.Prompt(cancel,PadGlyph.East,Local("Cancel"),style);
+                    PCGamepadInput.Prompt(proceed,PadGlyph.South,Local("Continue"),style);
+                }
+                else if(PanelButton(cancel,Local("Cancel")))continueConfirmation=false;
+                else if(PanelButton(proceed,Local("Continue")))ContinueGame();
+                return;
+            }
             float artWidth = 0;
             if (TryAtlas(0x02000184, out var splash))
             {
@@ -125,7 +147,7 @@ namespace SilentHillPort.Unity
             if (FlatButton(new Rect(x, 116, menuWidth, 32), (runtime.Localization.Language == "en" && !runtime.Localization.TryOverride(465, out _) ? "New Game" : runtime.Localization.Resolve(465)))) NewGame();
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && runtime.Checkpoints.Exists;
-            if (FlatButton(new Rect(x, 153, menuWidth, 32), (runtime.Localization.Language == "en" && !runtime.Localization.TryOverride(466, out _) ? "Continue Game" : runtime.Localization.Resolve(466)))) ContinueGame();
+            if (FlatButton(new Rect(x, 153, menuWidth, 32), (runtime.Localization.Language == "en" && !runtime.Localization.TryOverride(466, out _) ? "Continue Game" : runtime.Localization.Resolve(466)))) { OpenContinueConfirmation(); return; }
             GUI.enabled = enabled;
             if (FlatButton(new Rect(x, 190, menuWidth, 32), "Options")) selectorOptionsOpen = true;
             if (FlatButton(new Rect(x, 227, menuWidth, 32), "Return to Game Selection")) returnToSelection?.Invoke();
@@ -255,7 +277,7 @@ namespace SilentHillPort.Unity
                 Rect weapon = new Rect(8, 54, 56, 38);
                 GUI.enabled = enabled && allow && !Combat.Aiming;
                 bool icon = BagIconAvailable(state.EquippedItem);
-                if (FlatButton(weapon, icon ? new GUIContent("", PCKeyBindings.Format("Cycle weapon ({EquipOrUse})")) : new GUIContent(Play.Name(state.EquippedItem)))) Combat.CycleWeapon();
+                if (FlatButton(weapon, icon ? new GUIContent("", PCKeyBindings.Format(PCGamepadInput.Active ? "Cycle weapon ({EquipWeapon} / {EquipOrUse})" : "Cycle weapon ({EquipWeapon})")) : new GUIContent(Play.Name(state.EquippedItem)))) Combat.CycleWeapon();
                 if (icon && Event.current.type == EventType.Repaint) DrawBagIcon(state.EquippedItem, new Rect(12, 57, 48, 32));
                 if (pool > 0)
                 {
@@ -264,10 +286,11 @@ namespace SilentHillPort.Unity
                     {
                         Play.ReloadEquipped();
                     }
-                    if (battle && Combat.Reloading)
+                    if (battle && Combat.Reloading || !battle && Play.ExplorationReloading && Play.ExplorationReloadPool == pool)
                     {
+                        float progress = battle ? Combat.ReloadProgress : Play.ExplorationReloadProgress;
                         Fill(new Rect(9, 124, 54, 5), Color.black);
-                        Fill(new Rect(9, 124, 54 * Mathf.Clamp01(Combat.ReloadProgress), 5), new Color(.7f, .6f, .3f));
+                        Fill(new Rect(9, 124, 54 * Mathf.Clamp01(progress), 5), new Color(.7f, .6f, .3f));
                     }
                 }
             }

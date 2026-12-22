@@ -81,7 +81,7 @@ namespace SilentHillPort.Unity
         {
             if (diagnostics || sessionAudio == null || !GUI.enabled) return;
             if (clicked) AudioUi("ui.select");
-            if (Event.current.type != EventType.Repaint || !bounds.Contains(Event.current.mousePosition)) return;
+            if (Event.current.type != EventType.Repaint || !bounds.Contains(PCGamepadInput.Position)) return;
             string key = GUIUtility.GUIToScreenPoint(bounds.position) + ":" + content.text + ":" + content.tooltip;
             if (hoveredAudioButton != key || Time.frameCount - hoverFrame > 1) AudioUi("ui.hover");
             hoveredAudioButton = key;
@@ -151,7 +151,7 @@ namespace SilentHillPort.Unity
         private void AudioSlider(float width, float y, string label, string key, float value, Action<float> apply)
         {
             GUI.Label(new Rect(30, y, width - 60, 18), label + ": " + Mathf.RoundToInt(value * 100) + "%", PanelText(12));
-            float next = GUI.HorizontalSlider(new Rect(34, y + 18, width - 68, 16), value, 0, 1);
+            float next = PCGamepadInput.Slider(new Rect(34, y + 18, width - 68, 16), value, 0, 1);
             if (Mathf.Approximately(value, next)) return;
             apply(next);
             PlayerPrefs.SetFloat(AudioPrefix + key, next);

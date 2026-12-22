@@ -26,7 +26,7 @@ namespace SilentHillPort.Unity
         }
         public static float Strength(int game) => Mathf.Clamp01(PlayerPrefs.GetFloat(Key(game, "Strength"), 1f));
         public static bool CombatGrainEnabled(int game) => PlayerPrefs.GetInt(Key(game, "CombatGrain"), 1) != 0;
-        public static bool RadioEnabled(int game) => PlayerPrefs.GetInt(Key(game, "Radio"), 1) != 0;
+        public static bool RadioEnabled(int game) => PlayerPrefs.GetInt(Key(game, "Radio"), 0) != 0;
         public static float RadioVolume(int game) => Mathf.Clamp01(PlayerPrefs.GetFloat(Key(game, "RadioVolume"), .35f));
 
         public static void ApplyPreset(int game, bool enhanced)
@@ -73,7 +73,7 @@ namespace SilentHillPort.Unity
             Rect R(int i) => new Rect(bounds.x, bounds.y + i * row, bounds.width, row - 3);
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && TrilogyPreferences.EnhancedAudio(game);
-            if (button(R(0), "Combat Radio Static: " + OptionsWidgets.OnOff(RadioEnabled(game)))) TrilogyPreferences.Toggle(Key(game, "Radio"), 1);
+            if (button(R(0), "Combat Radio Static: " + OptionsWidgets.OnOff(RadioEnabled(game)))) TrilogyPreferences.Toggle(Key(game, "Radio"), 0);
             GUI.enabled = GUI.enabled && RadioEnabled(game);
             float value = RadioVolume(game);
             float next = OptionsWidgets.Slider(R(1), "Radio Volume " + Mathf.RoundToInt(value * 100) + "%", value, 0, 1, label);

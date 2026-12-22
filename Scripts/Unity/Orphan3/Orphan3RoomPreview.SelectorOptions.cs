@@ -205,6 +205,7 @@ namespace SilentHillPort.Unity
             if (optionsPage == 6) { SetOptionsPage(3); return; }
             if (optionsPage == 7) { SetOptionsPage(1); return; }
             if (optionsPage == 8) { SetOptionsPage(2); return; }
+            if (optionsPage == 9) { SetOptionsPage(3); return; }
             if (optionsPage != 0) { SetOptionsPage(0); return; }
             selectorOptionsOpen = false;
         }
@@ -226,7 +227,7 @@ namespace SilentHillPort.Unity
             Fill(new Rect(0, 0, width, height), Color.black);
             DrawTiledPanel(new Rect(8, 8, width - 16, height - 16));
             int page = optionsPage;
-            string[] headings = { "Options", "Display Options", "Audio Options", "Gameplay Options", "Advanced Audio Options", "Shared SoundFont", "Critical Timing Visuals", "Post-Processing", "Combat Radio" };
+            string[] headings = { "Options", "Display Options", "Audio Options", "Gameplay Options", "Advanced Audio Options", "Shared SoundFont", "Critical Timing Visuals", "Post-Processing", "Combat Radio", "Controller Settings" };
             GUI.Label(new Rect(30,18,width-60,24),headings[page],PanelText(15,TextAnchor.MiddleCenter));
             Rect Row(int y) => new Rect(30,y,width-60,30);
             var label = PanelText(12);
@@ -287,11 +288,13 @@ namespace SilentHillPort.Unity
                 if (FlatButton(new Rect(width/2+3,218,(width-66)/2,30),"Enhanced Preset")) ApplyLocalPreset(true);
                 GUI.enabled=enabled;
 
+                if (FlatButton(Row(258),"Controller Settings")) SetOptionsPage(9);
                 string[] languages={"en","de","es","fr","it","pt"};
                 string language=PlayerPrefs.GetString(AudioPrefix+"Language",runtime.Localization.Language);
                 if (FlatButton(Row(175),"Language: "+language+" (next launch)"))
                 { PlayerPrefs.SetString(AudioPrefix+"Language",languages[(System.Array.IndexOf(languages,language)+1)%languages.Length]);PlayerPrefs.Save(); }
             }
+            else if (page == 9) ControllerOptions.Draw(new Rect(30,55,width-60,225),FlatButton,label);
             else if (page == 4)
             {
                 advancedAudio.Draw(new Rect(22,45,width-44,height-67),FlatButton,label);

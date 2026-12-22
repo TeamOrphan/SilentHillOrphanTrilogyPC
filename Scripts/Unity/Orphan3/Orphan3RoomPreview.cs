@@ -18,6 +18,8 @@ namespace SilentHillPort.Unity
         private readonly Dictionary<string, Texture2D> frames = new Dictionary<string, Texture2D>();
         private readonly HashSet<string> errors = new HashSet<string>();
         private readonly HashSet<Orphan3SceneLayer> hidden = new HashSet<Orphan3SceneLayer>();
+        private bool continueConfirmation;
+        private string continueCharacter, continueRoom;
         private bool title = true, eventView = true, showBounds, diagnostics;
         private bool phoneCrop;
         private int narrative = -1, groupIndex, sequenceId = 4;
@@ -27,6 +29,8 @@ namespace SilentHillPort.Unity
         private Orphan3SceneLayer hovered;
         private bool selectorOpen, replayOnly;
         private Vector2 selectorOrigin;
+        private int selectorPadAction, selectorPadFrame=-1;
+        private string PuzzleView => "sh3-puzzle:"+runtime.State.World+":"+runtime.State.Layout+":"+runtime.State.Area+":"+runtime.State.Event+":"+runtime.State.PendingMode;
         private Texture2D corridorSurface;
         private Orphan3SceneLayer[] composedCorridor;
         private bool useNativeCorridorSurface = true;
@@ -61,6 +65,7 @@ namespace SilentHillPort.Unity
 
         private void NewGame()
         {
+            continueConfirmation=false;
             sessionAudio?.Stop();
             ResetAudioObservation();
             title = false;
@@ -76,7 +81,7 @@ namespace SilentHillPort.Unity
             inventoryOpen = mapOpen = selectorOpen = false;
             selectedItem = targetId = targetKind = -1;
             inventoryIndex = 0;
-            examineReturnItem = -1;
+            ClearBagExamineReturn();
             mapFloor = 1;
             assetInspector = false;
             hovered = null;
@@ -90,8 +95,24 @@ namespace SilentHillPort.Unity
             phoneCrop = false;
         }
 
+        private void OpenContinueConfirmation()
+        {
+            try
+            {
+                var snapshot=runtime.Checkpoints.Load();
+                snapshot.ValidateLocation(runtime.Tables);
+                continueCharacter=runtime.Localization.Resolve(snapshot.Scenario==2?486:482);
+                continueRoom=snapshot.Area.ToString();
+                continueConfirmation=true;
+                PCGamepadInput.ConsumePointer();
+            }
+            catch(Exception ex){status="CONTINUE ERROR: "+ex.Message;}
+        }
+
         private void ContinueGame()
         {
+            continueConfirmation=false;
+            PCGamepadInput.ConsumePointer();
             sessionAudio?.Stop();
             ResetAudioObservation();
             if (!Play.RestoreCheckpoint()) { status = "CONTINUE ERROR: " + Play.Status; return; }
@@ -106,7 +127,8 @@ namespace SilentHillPort.Unity
             narrative = -1;
             replayOnly = false;
             inventoryOpen = mapOpen = selectorOpen = false;
-            selectedItem = targetId = targetKind = examineReturnItem = -1;
+            selectedItem = targetId = targetKind = -1;
+            ClearBagExamineReturn();
             inventoryIndex = 0;
             phoneDigits.Clear(); phoneResultUntil = 0;
             diagnostics = markerInspector = assetInspector = false;
@@ -143,8 +165,9 @@ namespace SilentHillPort.Unity
             narrative = -1;
             if (replayOnly) { replayOnly = false; return; }
             Play.Dispatch(9, sequenceId);
-            if (runtime.State.ReturnToTitle) { sessionAudio?.Stop(); ResetAudioObservation(); title = true; ClearSelection(); return; }
+            if (runtime.State.ReturnToTitle) { sessionAudio?.Stop(); ResetAudioObservation(); title = true; ClearSelection(); ClearBagExamineReturn(); return; }
             PullSequence();
+            RestoreBagAfterExamine();
         }
 
         private void PullSequence()
@@ -169,26 +192,15 @@ namespace SilentHillPort.Unity
                 else narrative++;
             }
             else if (HasMessage) Play.Messages.Dequeue();
-            if (!HasMessage && examineReturnItem >= 0)
-            {
-                var bag = Bag();
-                int index = Array.IndexOf(bag, examineReturnItem);
-                inventoryOpen = index >= 0 && runtime.State.PendingMode == 0 && narrative < 0 &&
-                    runtime.State.Area == examineArea && runtime.State.Facing == examineFacing &&
-                    runtime.State.Event == examineEvent && runtime.State.World == examineWorld &&
-                    runtime.State.EventActive == examineEventActive;
-                if (inventoryOpen) AudioUi("ui.inventory.return");
-                if (inventoryOpen) inventoryIndex = inventoryIndex >= 0 && inventoryIndex < bag.Length && bag[inventoryIndex] == examineReturnItem ? inventoryIndex : index;
-                examineReturnItem = -1;
-            }
             if (!HasMessage) PullSequence();
+            RestoreBagAfterExamine();
         }
 
         private int[] Bag() => runtime.State.Inventory.Where(Orphan3MapLayout.ShowInBag).ToArray();
 
         private void ClearSelection()
         {
-            selectorOpen = false;
+            selectorOpen = false;selectorPadAction=0;selectorPadFrame=-1;
             selectedItem = targetId = targetKind = -1;
             hovered = null;
         }
@@ -218,6 +230,46 @@ namespace SilentHillPort.Unity
             PullSequence();
         }
 
+        private Orphan3SceneLayer FindItemUseTarget(int id, int kind)
+        {
+            if (id < 0) return null;
+            return CurrentLayers.FirstOrDefault(x => x.ObjectId == id && x.Kind == kind &&
+                x.HitBounds != null && x.HitBounds.Length == 4 && x.HitBounds[0] >= 0 &&
+                x.HitBounds[1] >= x.HitBounds[0] && x.HitBounds[3] >= x.HitBounds[2]);
+        }
+
+        private void ClearBagExamineReturn()
+        {
+            examineReturnItem = examineTargetId = examineTargetKind = -1;
+        }
+
+        private void RestoreBagAfterExamine()
+        {
+            if (examineReturnItem < 0 || HasMessage || narrative >= 0) return;
+            var bag = Bag();
+            int index = Array.IndexOf(bag, examineReturnItem);
+            bool sameLocation = !title && !runtime.State.ReturnToTitle && !puzzleDeath &&
+                runtime.State.PendingMode == 0 && runtime.State.BattlePending < 0 &&
+                runtime.State.Area == examineArea && runtime.State.Facing == examineFacing &&
+                runtime.State.Event == examineEvent && runtime.State.World == examineWorld &&
+                runtime.State.Layout == examineLayout && runtime.State.EventActive == examineEventActive;
+            var owner = sameLocation ? FindItemUseTarget(examineTargetId, examineTargetKind) : null;
+            bool targetValid = examineTargetId < 0 || owner != null;
+            // Never leave a stale target ID that could resolve in a different room.
+            targetId = owner != null ? owner.ObjectId : -1;
+            targetKind = owner != null ? owner.Kind : -1;
+            selectorOpen = false;
+            selectedItem = -1;
+            ClearBagExamineReturn();
+
+            inventoryOpen = sameLocation && targetValid;
+            if (inventoryOpen)
+            {
+                inventoryIndex = index >= 0 ? index : Mathf.Clamp(inventoryIndex, 0, Mathf.Max(0, bag.Length - 1));
+                AudioUi("ui.inventory.return");
+            }
+        }
+
         private void ExamineBagItem(int item)
         {
             if (!runtime.State.HasItem(item)) return;
@@ -227,21 +279,29 @@ namespace SilentHillPort.Unity
             examineFacing = runtime.State.Facing;
             examineEvent = runtime.State.Event;
             examineWorld = runtime.State.World;
+            examineLayout = runtime.State.Layout;
             examineEventActive = runtime.State.EventActive;
+            examineTargetId = targetId;
+            examineTargetKind = targetKind;
             inventoryOpen = false;
+            ClearSelection();
             Play.ExamineItem(item);
             PullSequence();
-            if (!HasMessage && narrative < 0)
-            {
-                inventoryOpen = runtime.State.PendingMode == 0;
-                examineReturnItem = -1;
-            }
+            RestoreBagAfterExamine();
         }
 
         private void UseBagItem(int item)
         {
+            var target = FindItemUseTarget(targetId, targetKind);
+            if (targetId >= 0 && target == null)
+            {
+                // The targeted object disappeared; cancel this contextual bag
+                // rather than allowing the next Use to become standalone.
+                inventoryOpen = false;
+                ClearSelection();
+                return;
+            }
             inventoryOpen = false;
-            var target = CurrentLayers.FirstOrDefault(x => x.ObjectId == targetId && x.Kind == targetKind);
             if (target != null)
             {
                 Play.Interact(target, item);
@@ -270,9 +330,19 @@ namespace SilentHillPort.Unity
             }
         }
 
+        private static bool KeyboardOnlyDown(KeyCode key) => !PCGamepadInput.Active && Input.GetKeyDown(key);
+
         private void Update()
         {
             if (runtime == null) return;
+            PadContext padContext = title && continueConfirmation ? PadContext.Confirmation : title || selectorOptionsOpen || pauseOpen || diagnostics ? PadContext.Menu :
+                narrative >= 0 || HasMessage || puzzleDeath || Play.Combat.Dead ? PadContext.Dialogue :
+                runtime.State.PendingMode == 7 ? PadContext.Elevator : runtime.State.PendingMode == 2 ? PadContext.Paper : runtime.State.PendingMode != 0 ? PadContext.Puzzle :
+                runtime.State.BattlePending >= 0 ? PadContext.Combat : inventoryOpen ? PadContext.Inventory : mapOpen ? PadContext.Map : selectorOpen ? PadContext.Interaction : PadContext.Explore;
+            PCGamepadInput.Sample(padContext, padContext == PadContext.Menu ? (selectorOptionsOpen ? "sh3-options:"+optionsPage : title ? "sh3-title" : pauseOpen ? "sh3-pause" : "sh3-debug") :
+                padContext==PadContext.Puzzle||padContext==PadContext.Paper||padContext==PadContext.Elevator ? PuzzleView : null,
+                padContext==PadContext.Paper && Play.Puzzle.Selected>=0);
+            if (PCGamepadInput.MenuPressed && !title && !selectorOptionsOpen && !diagnostics) { pauseOpen = !pauseOpen; PCGamepadInput.ConsumePointer(); return; }
             var keys = PCKeyboardInput.Read();
             if (keys.Fullscreen) { Screen.fullScreen = !Screen.fullScreen; return; }
             if (selectorOptionsOpen)
@@ -283,7 +353,12 @@ namespace SilentHillPort.Unity
             if (keys.Debug && !title) { if (!diagnostics) eventView = runtime.State.EventActive; ToggleDiagnostics(); return; }
             if (title)
             {
-                if (keys.Confirm || keys.Continue) NewGame();
+                if(continueConfirmation)
+                {
+                    if(keys.Escape){continueConfirmation=false;PCGamepadInput.ConsumePointer();}
+                    else if(keys.Confirm||keys.Continue)ContinueGame();
+                }
+                else if (keys.Confirm || keys.Continue) NewGame();
                 else if (keys.Escape) returnToSelection?.Invoke();
                 return;
             }
@@ -297,11 +372,15 @@ namespace SilentHillPort.Unity
                 if (keys.Escape) pauseOpen = false;
                 return;
             }
+            Play.TickExplorationReload(Time.unscaledDeltaTime);
             if (keys.AtmosphereCycle != 0 && !inventoryOpen && !mapOpen && !puzzleDeath && !HasMessage && narrative < 0 && runtime.State.PendingMode == 0)
                 presetNotice.Cycle(runtime.DataRoot, 2, WorldPresentationState.FromOrphan3(runtime.State.World) == WorldPresentationState.Otherworld, keys.AtmosphereCycle);
             if (narrative >= 0 || HasMessage)
             {
-                if (keys.PageDelta != 0) messageScroll.y = Mathf.Max(0, messageScroll.y + keys.PageDelta * 54);
+                if (PCGamepadInput.Active && keys.Escape && narrative >= 0) { AudioUi("dialogue.skip"); FinishNarrative(); }
+                else if (PCGamepadInput.Active && (keys.Confirm || keys.Escape)) Advance();
+                else if (PCGamepadInput.Active && (keys.Direction == 0 || keys.Direction == 2)) messageScroll.y = Mathf.Clamp(messageScroll.y + (keys.Direction == 0 ? -24 : 24), 0, messageScrollMax);
+                else if (keys.PageDelta != 0) messageScroll.y = Mathf.Max(0, messageScroll.y + keys.PageDelta * 54);
                 else if (keys.Home) messageScroll.y = 0;
                 else if (keys.End) messageScroll.y = messageScrollMax;
                 else if (keys.Escape && narrative >= 0) { AudioUi("dialogue.skip"); FinishNarrative(); }
@@ -325,28 +404,39 @@ namespace SilentHillPort.Unity
                     return;
                 }
                 if (keys.Escape && phoneResultUntil == 0)
-                { Play.CancelPuzzle(); phoneDigits.Clear(); }
-                else if (Input.GetKeyDown(KeyCode.KeypadMultiply)) PhoneDigit(10);
+                { PCGamepadInput.ConsumePointer(); Play.CancelPuzzle(); phoneDigits.Clear(); }
+                else if (PCGamepadInput.Active && keys.EquipOrUse && phoneResultUntil == 0)
+                { phoneDigits.Clear(); PCGamepadInput.ConsumePointer(); }
+                else if (KeyboardOnlyDown(KeyCode.KeypadMultiply)) PhoneDigit(10);
                 else for (int i = 0; i < 10; i++)
-                    if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0 + i)) || Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad0 + i))) { PhoneDigit(i); break; }
+                    if (KeyboardOnlyDown((KeyCode)((int)KeyCode.Alpha0 + i)) || KeyboardOnlyDown((KeyCode)((int)KeyCode.Keypad0 + i))) { PhoneDigit(i); break; }
                 return;
             }
             if (runtime.State.PendingMode >= 2)
             {
                 int mode=runtime.State.PendingMode;
-                if (keys.Escape) { Play.CancelPuzzle(); ClearSelection(); elevatorRow=-1; clockHeldDirection=0; return; }
+                if (keys.Escape) { PCGamepadInput.ConsumePointer(); if(mode==7) AudioUi("elevator.menu.cancel"); Play.CancelPuzzle(); ClearSelection(); elevatorRow=-1; clockHeldDirection=0; return; }
                 if (mode==7)
                 {
                     if(elevatorRow<0) elevatorRow=3-runtime.State.Layout;
-                    if(keys.Direction>=0) elevatorRow=(elevatorRow+(keys.Direction==0||keys.Direction==3?2:1))%3;
-                    if(keys.Confirm||keys.Continue) { Play.SelectFloor(3-elevatorRow); elevatorRow=-1; ClearSelection(); }
+                    if(keys.Direction==0||keys.Direction==2 || !PCGamepadInput.Active&&(keys.Direction==1||keys.Direction==3))
+                        elevatorRow=(elevatorRow+(keys.Direction==0||keys.Direction==3?2:1))%3;
+                    if(keys.Confirm||keys.Continue) { PCGamepadInput.ConsumePointer(); Play.SelectFloor(3-elevatorRow); elevatorRow=-1; ClearSelection(); }
                     return;
                 }
-                if(mode==2 && Input.GetKeyDown(KeyCode.R)) Play.Puzzle.Rotate(Play.Puzzle.Selected);
+                if(mode==2)
+                {
+                    if(KeyboardOnlyDown(KeyCode.R) || PCGamepadInput.Active && keys.Reload)
+                    {
+                        Play.Puzzle.Rotate(Play.Puzzle.Selected);
+                        PCGamepadInput.ConsumePointer();
+                    }
+                    return; // A picks up/drops; successful drop completes automatically.
+                }
                 else if(mode==3)
                 {
                     if(keys.Direction==1||keys.Direction==3) Play.Puzzle.AdjustClock(keys.Direction==1?5:-5);
-                    if(!Input.GetMouseButton(0)) clockHeldDirection=0;
+                    if(!PCGamepadInput.MouseHeld(0)) clockHeldDirection=0;
                     if(clockHeldDirection!=0 && Time.unscaledTime>=clockRepeatAt)
                     {
                         Play.Puzzle.AdjustClock(clockHeldDirection*5);
@@ -355,8 +445,13 @@ namespace SilentHillPort.Unity
                     }
                 }
                 else if(mode==4)
-                    for(int i=0;i<10;i++) if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad0+i))) { Play.Puzzle.EnterDigit(i); break; }
-                if(keys.Confirm||keys.Continue) ConfirmCorePuzzle();
+                {
+                    if(KeyboardOnlyDown(KeyCode.Backspace)||KeyboardOnlyDown(KeyCode.Delete)||PCGamepadInput.Active&&keys.EquipOrUse)
+                    { Play.Puzzle.DeleteDigit(); PCGamepadInput.ConsumePointer(); }
+                    else for(int i=0;i<10;i++) if(KeyboardOnlyDown((KeyCode)((int)KeyCode.Alpha0+i))||KeyboardOnlyDown((KeyCode)((int)KeyCode.Keypad0+i))) { Play.Puzzle.EnterDigit(i); break; }
+                }
+                if(keys.Confirm||keys.Continue||PCGamepadInput.Active&&keys.Map&&(mode==3||mode==4||mode==6))
+                { PCGamepadInput.ConsumePointer(); ConfirmCorePuzzle(); }
                 return;
             }
             if (runtime.State.BattlePending >= 0)
@@ -385,7 +480,7 @@ namespace SilentHillPort.Unity
                 }
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.F5)) { Play.SaveCheckpoint(); return; }
+            if (KeyboardOnlyDown(KeyCode.F5)) { Play.SaveCheckpoint(); return; }
             if (keys.Escape)
             {
                 if (selectorOpen || selectedItem >= 0) ClearSelection();
@@ -576,6 +671,12 @@ namespace SilentHillPort.Unity
 
         private void OnGUI()
         {
+            if (!PCGamepadInput.BeginGUI()) return;
+            try { DrawInputGUI(); } finally { PCGamepadInput.EndGUI(); }
+        }
+
+        private void DrawInputGUI()
+        {
             if (runtime == null) return;
             if (Event.current.isKey && !(selectorOptionsOpen && (optionsPage == 4 || optionsPage == 5))) Event.current.Use();
             Matrix4x4 previous = GUI.matrix;
@@ -586,7 +687,9 @@ namespace SilentHillPort.Unity
             float panelWidth = title || selectorOptionsOpen ? 420 : diagnostics ? viewWidth + 280 : PlayPanelWidth;
             float panelHeight = selectorOptionsOpen ? 480 : title ? 320 : diagnostics ? Mathf.Max(viewHeight + 100, visualInspector ? 490 : 468) : PlayPanelHeight;
             float scale = Mathf.Min(Screen.width / panelWidth, Screen.height / panelHeight);
-            GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - panelWidth * scale) / 2, (Screen.height - panelHeight * scale) / 2, 0), Quaternion.identity, new Vector3(scale, scale, 1));
+            Vector2 panelOrigin = new Vector2((Screen.width - panelWidth * scale) / 2, (Screen.height - panelHeight * scale) / 2);
+            GUI.matrix = Matrix4x4.TRS(new Vector3(panelOrigin.x, panelOrigin.y, 0), Quaternion.identity, new Vector3(scale, scale, 1));
+            PCGamepadInput.SetGUIViewport(panelOrigin, scale);
             try
             {
                 if (selectorOptionsOpen)
@@ -600,6 +703,7 @@ namespace SilentHillPort.Unity
                     if (Event.current.type == EventType.Repaint) Cursor.visible = true;
                     float titleScale = Screen.height / 320f;
                     GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(titleScale, titleScale, 1));
+                    PCGamepadInput.SetGUIViewport(Vector2.zero, titleScale);
                     DrawPolishedTitle(Screen.width / titleScale, 320f);
                     return;
                 }
@@ -612,7 +716,7 @@ namespace SilentHillPort.Unity
                 if (diagnostics) origin = new Vector2(Mathf.Floor(origin.x), Mathf.Floor(origin.y));
                 float roomX = diagnostics ? 8 : PlayRoomX;
                 float roomY = diagnostics ? 24 : PlayRoomY;
-                GUI.BeginGroup(new Rect(roomX, roomY, viewWidth, viewHeight));
+                PCGamepadInput.BeginGroup(new Rect(roomX, roomY, viewWidth, viewHeight));
                 try
                 {
                     Fill(new Rect(0, 0, viewWidth, viewHeight), Color.black);
@@ -647,8 +751,16 @@ namespace SilentHillPort.Unity
                         if (narrative >= 0) DrawNarrative(viewWidth, viewHeight);
                         else if (HasMessage) DrawMessage(viewWidth, viewHeight);
                         else if (puzzleDeath) DrawPuzzleDeath(viewWidth, viewHeight);
-                        else if (runtime.State.PendingMode == 1) DrawPhone(viewWidth, viewHeight);
-                        else if (runtime.State.PendingMode >= 2) DrawCorePuzzle(viewWidth, viewHeight);
+                        else if (runtime.State.PendingMode != 0)
+                        {
+                            PCGamepadInput.BeginPuzzleTargets(PuzzleView);
+                            try
+                            {
+                                if(runtime.State.PendingMode==1)DrawPhone(viewWidth,viewHeight);
+                                else DrawCorePuzzle(viewWidth,viewHeight);
+                            }
+                            finally { PCGamepadInput.EndPuzzleTargets(); }
+                        }
                         else if (runtime.State.BattlePending >= 0) DrawCombatInterface(viewWidth, viewHeight);
                         else if (inventoryOpen) DrawInventory(viewWidth, viewHeight);
                         else if (mapOpen) DrawMap(viewWidth, viewHeight);
@@ -656,7 +768,7 @@ namespace SilentHillPort.Unity
                             presetNotice.Draw(viewWidth);
                     }
                 }
-                finally { GUI.EndGroup(); }
+                finally { PCGamepadInput.EndGroup(); }
                 var state = runtime.State;
                 if (diagnostics)
                 {
@@ -681,24 +793,24 @@ namespace SilentHillPort.Unity
 
         private void HandlePointer(List<Orphan3SceneLayer> layers, Vector2 origin, float scale, float w, float h)
         {
-            Vector2 mouse = Event.current.mousePosition;
+            Vector2 mouse = PCGamepadInput.Position;
             bool inside = new Rect(origin.x, origin.y, Orphan3Compositor.ReferenceWidth*scale, Orphan3Compositor.ReferenceHeight*scale).Contains(mouse);
             hovered = inside ? Orphan3RoomRuntime.Hit(layers, Mathf.FloorToInt((mouse.x-origin.x)/scale), Mathf.FloorToInt((mouse.y-origin.y)/scale)) : null;
             Event ev = Event.current;
-            if (selectorOpen && ev.type == EventType.MouseDown && ev.button == 1)
+            if (selectorOpen && (ev.type==EventType.Repaint&&PCGamepadInput.InteractionCancel || PCGamepadInput.Type(ev) == EventType.MouseDown && PCGamepadInput.ButtonIndex(ev) == 1))
             {
                 ClearSelection();
-                ev.Use();
+                PCGamepadInput.Use(ev);
                 return;
             }
-            if (ev.type == EventType.MouseDown && inside && !selectorOpen)
+            if (PCGamepadInput.Type(ev) == EventType.MouseDown && inside && !selectorOpen)
             {
-                if (ev.button == 1)
+                if (PCGamepadInput.ButtonIndex(ev) == 1)
                 {
                     ClearSelection();
-                    ev.Use();
+                    PCGamepadInput.Use(ev);
                 }
-                else if (ev.button == 0 && hovered != null)
+                else if (PCGamepadInput.ButtonIndex(ev) == 0 && hovered != null)
                 {
                     // Stairs are direct navigation, not an item or selector action.
                     if (Orphan3Exploration.IsStairHotspot(hovered))
@@ -714,9 +826,10 @@ namespace SilentHillPort.Unity
                         targetId = hovered.ObjectId;
                         targetKind = hovered.Kind;
                         selectorOrigin = mouse;
+                        selectorPadAction=0;selectorPadFrame=-1;
                         selectorOpen = true;
                     }
-                    ev.Use();
+                    PCGamepadInput.Use(ev);
                 }
             }
             if (selectorOpen)
@@ -725,20 +838,43 @@ namespace SilentHillPort.Unity
                 if (target == null) { selectorOpen = false; return; }
                 var sheet = SelectorComposite();
                 SelectorLayout(sheet, w, h, out Rect art, out Rect eye, out Rect item, out Rect hand);
-                if (!art.Contains(mouse) && Vector2.Distance(mouse, selectorOrigin) > 92f)
+                bool triangular = UseSequelSelector && sheet == sequelSelectorMenu;
+                if(!PCGamepadInput.Active) selectorPadAction=0;
+                if(PCGamepadInput.Active && ev.type==EventType.Repaint && selectorPadFrame!=Time.frameCount)
+                {
+                    selectorPadFrame=Time.frameCount;
+                    if(PCGamepadInput.CursorMoved)selectorPadAction=0;
+                    int dir=PCGamepadInput.InteractionDirection;
+                    if(dir==0)selectorPadAction=1;
+                    else if(dir==1)selectorPadAction=triangular?2:4;
+                    else if(dir==3)selectorPadAction=triangular?4:2;
+                    if(dir>=0 && selectorPadAction!=0)
+                        PCGamepadInput.MoveToGUI((selectorPadAction==1?eye:selectorPadAction==2?hand:item).center);
+                    if(dir==2 && PCGamepadInput.InteractionConfirm){PCGamepadInput.ConsumePointer();return;}
+                    if(selectorPadAction!=0 && PCGamepadInput.InteractionConfirm)
+                    {
+                        PCGamepadInput.ConsumePointer(); Choose(target,selectorPadAction);return;
+                    }
+                }
+                mouse = PCGamepadInput.Active&&selectorPadAction!=0 ?
+                    (selectorPadAction==1?eye:selectorPadAction==2?hand:item).center : PCGamepadInput.Position;
+                inside = new Rect(origin.x, origin.y, Orphan3Compositor.ReferenceWidth*scale, Orphan3Compositor.ReferenceHeight*scale).Contains(mouse);
+                bool overControllerAction = PCGamepadInput.Active && (eye.Contains(mouse) || hand.Contains(mouse) || item.Contains(mouse));
+                if (!art.Contains(mouse) && !overControllerAction && Vector2.Distance(mouse, selectorOrigin) > 92f)
                 {
                     ClearSelection();
                     return;
                 }
-                if (ev.type == EventType.MouseDown && ev.button == 0 && inside &&
+                if (PCGamepadInput.Type(ev) == EventType.MouseDown && PCGamepadInput.ButtonIndex(ev) == 0 && inside &&
                     !eye.Contains(mouse) && !hand.Contains(mouse) && !item.Contains(mouse))
                 {
                     ClearSelection();
-                    ev.Use();
+                    PCGamepadInput.Use(ev);
                     return;
                 }
                 bool native = sheet != null;
-                if (native) DrawNativeSelector(sheet, art, eye, item, hand);
+                if (native) DrawNativeSelector(sheet, art, eye, item, hand, mouse);
+
                 // Use the selected object, not the hotspot beneath the moving
                 // mouse, so the title remains stable for the entire selector.
                 float titleWidth = Mathf.Min(160f, w - 8f);
@@ -748,11 +884,8 @@ namespace SilentHillPort.Unity
                 if (native ? PuzzleClick(eye) : FlatButton(eye,"Eye")) Choose(target,1);
                 else if (native ? PuzzleClick(hand) : FlatButton(hand,"Hand")) Choose(target,2);
                 else if (native ? PuzzleClick(item) : FlatButton(item,"Item")) Choose(target,4);
-            }
-            else if (hovered != null)
-            {
-                string label = Play.HotspotName(hovered);
-                GUI.Label(new Rect(6, 4, w-12, 20), label + (selectedItem >= 0 ? " / " + Play.Name(selectedItem) : ""), NoHoverText(GUI.skin.label));
+                else if (!native && PCGamepadInput.Active && Event.current.type == EventType.Repaint && overControllerAction)
+                    Outline(eye.Contains(mouse) ? eye : hand.Contains(mouse) ? hand : item);
             }
         }
 
@@ -760,8 +893,11 @@ namespace SilentHillPort.Unity
         {
             float y = h - 100;
             DrawTiledPanel(new Rect(8,y,w-16,94));
-            DrawMessageText(new Rect(8 + DialogueTextInset, y + 8, w - DialogueTextInset - 28, 54), Play.Messages.Peek());
-            if (PanelButton(new Rect(w-104,y+68,90,22), "Continue")) Advance();
+            DrawMessageText(new Rect(8 + DialogueTextInset, y + 8, w - DialogueTextInset - 28, 54), Play.Messages.LocalizationIndex>=0 ? runtime.Localization.ResolveDisplay(Play.Messages.LocalizationIndex,ControllerPromptText.Format) : Play.Messages.Peek());
+            var continueRect = new Rect(w-104,y+68,90,22);
+            if (PCGamepadInput.Active)
+                PCGamepadInput.Prompt(continueRect, PadGlyph.South, PCInterfaceLocalization.Resolve(runtime.Localization.Language,"Continue"), PanelText(11));
+            else if (PanelButton(continueRect, "Continue")) Advance();
         }
 
         private void DrawInventory(float w, float h)
@@ -777,6 +913,7 @@ namespace SilentHillPort.Unity
                 var r = new Rect(22+(j%4)*55,32+(j/4)*37,51,35);
                 Color old = GUI.color;
                 
+                if(PCGamepadInput.Active && PCGamepadInput.CursorMoved && Event.current.type==EventType.Repaint && r.Contains(PCGamepadInput.Position))inventoryIndex=i;
                 bool icon = BagIconAvailable(bag[i]);
                 if (FlatButton(r, icon ? new GUIContent("", Play.BagName(bag[i])) : new GUIContent(Play.BagName(bag[i])), new GUIStyle(GUI.skin.button){fontSize=9,wordWrap=true})) inventoryIndex = i;
                 GUI.color = old;
@@ -788,10 +925,12 @@ namespace SilentHillPort.Unity
             {
                 GUI.Label(new Rect(22,182,w-44,22), Play.BagName(bag[inventoryIndex]), PanelText(11, TextAnchor.MiddleCenter));
                 string useLabel = targetId < 0 && (bag[inventoryIndex] == 118 || bag[inventoryIndex] == 111 || bag[inventoryIndex] == 120) ? runtime.Localization.Resolve(499) : runtime.Localization.Resolve(413);
-                if (FlatButton(new Rect(22,206,68,23), useLabel)) UseBagItem(bag[inventoryIndex]);
-                if (FlatButton(new Rect(94,206,76,23), runtime.Localization.Resolve(414))) ExamineBagItem(bag[inventoryIndex]);
+                if (PCGamepadInput.Active) { PCGamepadInput.Prompt(new Rect(22,206,68,23),PadGlyph.West,useLabel,PanelText(10,TextAnchor.MiddleCenter)); PCGamepadInput.Prompt(new Rect(94,206,76,23),PadGlyph.South,runtime.Localization.Resolve(414),PanelText(10,TextAnchor.MiddleCenter)); }
+                else { if (FlatButton(new Rect(22,206,68,23), useLabel)) UseBagItem(bag[inventoryIndex]);
+                if (FlatButton(new Rect(94,206,76,23), runtime.Localization.Resolve(414))) ExamineBagItem(bag[inventoryIndex]); }
             }
-            if (FlatButton(new Rect(w-78,206,64,23), "X")) { inventoryOpen = false; ClearSelection(); }
+            if (PCGamepadInput.Active) PCGamepadInput.Prompt(new Rect(w-78,206,64,23),PadGlyph.East,PCInterfaceLocalization.Resolve(runtime.Localization.Language,"Exit"),PanelText(10,TextAnchor.MiddleCenter));
+            else if (FlatButton(new Rect(w-78,206,64,23), "X")) { inventoryOpen = false; ClearSelection(); }
             if (page > 0 && FlatButton(new Rect(22,231,50,18), "Prev")) inventoryIndex = (page-1)*16;
             if ((page+1)*16 < bag.Length && FlatButton(new Rect(76,231,50,18), "Next")) inventoryIndex = (page+1)*16;
         }
@@ -818,8 +957,19 @@ namespace SilentHillPort.Unity
                 if(phoneResultUntil==0 && PuzzleClick(rect)) PhoneDigit(digit);
             }
             if(phoneResultUntil>0) PuzzleFrame(phoneCorrect?0x01000186:0x01000188,0,l+(phoneCorrect?46:82),t+156,17,9);
-            if(phoneResultUntil==0 && FlatButton(new Rect(4,h-23,66,22),"Back")) { Play.CancelPuzzle(); phoneDigits.Clear(); }
-            if(phoneResultUntil==0 && FlatButton(new Rect(w-70,h-23,66,22),"Clear")) phoneDigits.Clear();
+            if(phoneResultUntil==0)
+            {
+                if(PCGamepadInput.Active)
+                {
+                    PuzzlePrompt(new Rect(4,h-23,78,22),PadGlyph.East,"Back");
+                    PuzzlePrompt(new Rect(w-82,h-23,78,22),PadGlyph.West,"Clear");
+                }
+                else
+                {
+                    if(FlatButton(new Rect(4,h-23,66,22),"Back")) { Play.CancelPuzzle(); phoneDigits.Clear(); }
+                    if(FlatButton(new Rect(w-70,h-23,66,22),"Clear")) phoneDigits.Clear();
+                }
+            }
         }
 
         private void DrawMap(float w, float h)
@@ -853,11 +1003,23 @@ namespace SilentHillPort.Unity
             float boxHeight = 94;
             float y = h - boxHeight - 6;
             DrawTiledPanel(new Rect(8,y,w-16,boxHeight));
-            DrawMessageText(new Rect(8 + DialogueTextInset, y + 8, w - DialogueTextInset - 28, 54), (line.Length > 1 && line[0] >= 0 ? runtime.Localization.Resolve(line[0]) + ":\n" : "") + runtime.Localization.Resolve(line[line.Length - 1]));
-            bool skip = PanelButton(new Rect(DialogueTextInset, y + 68, 74, 21), "Skip");
-            bool next = PanelButton(new Rect(w - 96, y + 68, 82, 21), "Continue");
-            if (skip) { AudioUi("dialogue.skip"); FinishNarrative(); }
-            else if (next) Advance();
+            DrawMessageText(new Rect(8 + DialogueTextInset, y + 8, w - DialogueTextInset - 28, 54), (line.Length > 1 && line[0] >= 0 ? runtime.Localization.Resolve(line[0]) + ":\n" : "") + runtime.Localization.ResolveDisplay(line[line.Length - 1],ControllerPromptText.Format));
+            var skipRect = new Rect(DialogueTextInset, y + 68, 74, 21);
+            var continueRect = new Rect(w - 96, y + 68, 82, 21);
+            if (PCGamepadInput.Active)
+            {
+                // Update handles A/Cross and B/Circle; never process a second GUI click.
+                PCGamepadInput.Prompt(new Rect(skipRect.x, skipRect.y, continueRect.x - skipRect.x - 6, skipRect.height),
+                    PadGlyph.East, PCInterfaceLocalization.Resolve(runtime.Localization.Language,"Skip Cutscene"), PanelText(11));
+                PCGamepadInput.Prompt(continueRect, PadGlyph.South, PCInterfaceLocalization.Resolve(runtime.Localization.Language,"Continue"), PanelText(11));
+            }
+            else
+            {
+                bool skip = PanelButton(skipRect, "Skip");
+                bool next = PanelButton(continueRect, "Continue");
+                if (skip) { AudioUi("dialogue.skip"); FinishNarrative(); }
+                else if (next) Advance();
+            }
         }
 
         private void DrawInspector(float x, float panelHeight)
@@ -867,14 +1029,14 @@ namespace SilentHillPort.Unity
             if (assetInspector) { DrawAssetInspector(x,panelHeight); return; }
             if (FlatButton(new Rect(x, 27, 124, 26), "Event view")) { eventView = true; ResetDiagnosticState(); }
             if (FlatButton(new Rect(x + 128, 27, 124, 26), "Fixed view")) { eventView = false; ResetDiagnosticState(); }
-            showBounds = GUI.Toggle(new Rect(x, 57, 120, 23), showBounds, "Hit rectangles");
-            applyTransforms = GUI.Toggle(new Rect(x + 120, 57, 135, 23), applyTransforms, "Transforms");
+            showBounds = PCGamepadInput.Toggle(new Rect(x, 57, 120, 23), showBounds, "Hit rectangles");
+            applyTransforms = PCGamepadInput.Toggle(new Rect(x + 120, 57, 135, 23), applyTransforms, "Transforms");
             GUI.Label(new Rect(x, 83, 120, 24), "Group " + groupIndex);
             if (FlatButton(new Rect(x + 122, 83, 61, 24), "Previous")) groupIndex = Mathf.Max(0, groupIndex - 1);
             if (FlatButton(new Rect(x + 187, 83, 65, 24), "Next")) groupIndex = Mathf.Min(254, groupIndex + 1);
-            phoneCrop = GUI.Toggle(new Rect(x, 109, 124, 24), phoneCrop, "Phone crop");
-            useNativeCorridorSurface = GUI.Toggle(new Rect(x + 128, 109, 124, 24), useNativeCorridorSurface, "Native surface");
-            bool corrected = GUI.Toggle(new Rect(x, 136, 252, 23), runtime.Room.UseCorrectedDeepAnchors, "Corrected deep anchors");
+            phoneCrop = PCGamepadInput.Toggle(new Rect(x, 109, 124, 24), phoneCrop, "Phone crop");
+            useNativeCorridorSurface = PCGamepadInput.Toggle(new Rect(x + 128, 109, 124, 24), useNativeCorridorSurface, "Native surface");
+            bool corrected = PCGamepadInput.Toggle(new Rect(x, 136, 252, 23), runtime.Room.UseCorrectedDeepAnchors, "Corrected deep anchors");
             if (corrected != runtime.Room.UseCorrectedDeepAnchors)
             {
                 runtime.Room.UseCorrectedDeepAnchors = corrected;
@@ -884,27 +1046,27 @@ namespace SilentHillPort.Unity
             }
             var layers = eventView ? runtime.Room.EventRoom : runtime.Room.Corridor;
             if (FlatButton(new Rect(x,162,252,23),"Visual settings / combat hitboxes")) visualInspector = true;
-            showLiveDiagnostics = GUI.Toggle(new Rect(x,187,252,23), showLiveDiagnostics, "Show in-game debug readouts");
+            showLiveDiagnostics = PCGamepadInput.Toggle(new Rect(x,187,252,23), showLiveDiagnostics, "Show in-game debug readouts");
             bool combatDebug = CombatDebugOverlay.Enabled(2);
-            bool nextCombatDebug = GUI.Toggle(new Rect(x, 211, 252, 23), combatDebug, "Show Combat Debug Text");
+            bool nextCombatDebug = PCGamepadInput.Toggle(new Rect(x, 211, 252, 23), combatDebug, "Show Combat Debug Text");
             if (nextCombatDebug != combatDebug) CombatDebugOverlay.SetEnabled(2, nextCombatDebug);
             bool pointerDebug = PointerDebugOverlay.Enabled(2);
-            bool nextPointerDebug = GUI.Toggle(new Rect(x, 235, 252, 23), pointerDebug, "Show Pointer Position");
+            bool nextPointerDebug = PCGamepadInput.Toggle(new Rect(x, 235, 252, 23), pointerDebug, "Show Pointer Position");
             if (nextPointerDebug != pointerDebug) PointerDebugOverlay.SetEnabled(2, nextPointerDebug);
             bool paperDebug = PaperConnectionDebugEnabled;
-            bool nextPaperDebug = GUI.Toggle(new Rect(x, 259, 252, 23), paperDebug, "Show Paper Puzzle Connection Points");
+            bool nextPaperDebug = PCGamepadInput.Toggle(new Rect(x, 259, 252, 23), paperDebug, "Show Paper Puzzle Connection Points");
             if (nextPaperDebug != paperDebug) SetPaperConnectionDebug(nextPaperDebug);
             float listHeight = Mathf.Max(18, panelHeight - 391);
-            scroll = GUI.BeginScrollView(new Rect(x, 283, 252, listHeight), scroll, new Rect(0, 0, 232, layers.Count * 54));
+            scroll = PCGamepadInput.BeginScrollView(new Rect(x, 283, 252, listHeight), scroll, new Rect(0, 0, 232, layers.Count * 54));
             for (int i = 0; i < layers.Count; i++)
             {
                 var layer = layers[i];
                 float y = i * 54;
-                bool visible = GUI.Toggle(new Rect(0, y, 230, 23), !hidden.Contains(layer), layer.Label);
+                bool visible = PCGamepadInput.Toggle(new Rect(0, y, 230, 23), !hidden.Contains(layer), layer.Label);
                 if (visible) hidden.Remove(layer); else hidden.Add(layer);
                 GUI.Label(new Rect(16, y + 22, 215, 20), $"{layer.Descriptor:x8} / {layer.Animation:x8}");
             }
-            GUI.EndScrollView();
+            PCGamepadInput.EndScrollView();
             if (FlatButton(new Rect(x, panelHeight - 104, 124, 24), "Asset inspector")) assetInspector = true;
             if (FlatButton(new Rect(x+128, panelHeight - 104, 124, 24), "Map marker")) markerInspector = true;
             if (FlatButton(new Rect(x, panelHeight - 78, 124, 24), "Reset diagnostics")) ResetDiagnosticState();
@@ -941,6 +1103,7 @@ namespace SilentHillPort.Unity
 
         private void OnDisable()
         {
+            if(runtime != null) Play.CancelExplorationReload(false);
             Cursor.visible = true;
         }
 

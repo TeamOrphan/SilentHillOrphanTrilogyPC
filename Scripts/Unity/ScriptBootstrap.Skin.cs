@@ -69,7 +69,7 @@ namespace SilentHillPort.Unity
         private bool LauncherButton(Rect bounds, string label, GUIStyle source = null)
         {
             bool active = GUI.enabled;
-            bool selected = active && (bounds.Contains(Event.current.mousePosition) || GUI.color.b < .8f);
+            bool selected = active && (bounds.Contains(PCGamepadInput.Position) || GUI.color.b < .8f);
             // The classic frame uses GUI groups internally; invoke it for
             // every IMGUI event so its control sequence remains stable.
             if (launcherSkin != null)
@@ -85,7 +85,7 @@ namespace SilentHillPort.Unity
                 }
                 if (!active) LauncherFill(bounds, new Color(0.12f, 0.11f, 0.09f, .55f));
             }
-            bool clicked = GUI.Button(bounds, GUIContent.none, GUIStyle.none);
+            bool clicked = PCGamepadInput.Button(bounds, GUIContent.none, GUIStyle.none);
             if (Event.current.type == EventType.Repaint)
             {
                 var buttonStyle = source ?? GUI.skin.button;

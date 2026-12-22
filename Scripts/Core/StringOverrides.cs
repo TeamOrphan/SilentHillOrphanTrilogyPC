@@ -15,14 +15,30 @@ namespace SilentHillPort.Core
             return Path.Combine(folder, "localization", language == null ? FileName : "string_overrides_" + language + ".ini");
         }
 
-        public static Dictionary<int, string> Load(string root, string folder, string language, int count, Action<string> warning = null)
+        public static Dictionary<int, string> Load(string root, string folder, string language, int count,
+            Action<string> warning = null, string defaultsRoot = null, bool gamepad = false)
         {
             var result = new Dictionary<int, string>();
             foreach (string directory in ResourceResolver.OverrideRoots(root))
             {
+                if (gamepad && !string.IsNullOrEmpty(language))
+                    Read(Path.Combine(directory, Relative(folder, language + "_gamepad")), count, result, warning);
+                if (gamepad) Read(Path.Combine(directory, Relative(folder, "gamepad")), count, result, warning);
                 if (!string.IsNullOrEmpty(language))
                     Read(Path.Combine(directory, Relative(folder, language)), count, result, warning);
                 Read(Path.Combine(directory, Relative(folder)), count, result, warning);
+            }
+            // Bundled PC tutorial defaults are not user overrides. Keep them
+            // below every enabled mod and loose override, even an empty value.
+            // They remain available when optional resource overrides are disabled.
+            if (!string.IsNullOrEmpty(defaultsRoot))
+            {
+                if (gamepad && !string.IsNullOrEmpty(language))
+                    Read(Path.Combine(defaultsRoot, Relative(folder, language + "_gamepad")), count, result, warning);
+                if (gamepad) Read(Path.Combine(defaultsRoot, Relative(folder, "gamepad")), count, result, warning);
+                if (!string.IsNullOrEmpty(language))
+                    Read(Path.Combine(defaultsRoot, Relative(folder, language)), count, result, warning);
+                Read(Path.Combine(defaultsRoot, Relative(folder)), count, result, warning);
             }
             return result;
         }

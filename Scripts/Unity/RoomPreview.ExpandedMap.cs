@@ -16,9 +16,6 @@ namespace SilentHillPort.Unity
         private float expandedMapScale;
         private Vector2 expandedMapOffset;
 
-        [Header("Orphan 1 open safe close-up")]
-        [SerializeField] private Rect openSafeSource = new Rect(0f, 0f, 1f, 1f);
-
         // Locate the original map layer using the room's decoded active graphics.
         // Only the large square paper layer is replaced; all smaller overlays,
         // including the original compass marker, use the same display projection.
@@ -109,14 +106,17 @@ namespace SilentHillPort.Unity
             GUI.color = previous;
             if (images.TryGetValue("he", out var safe))
             {
-                // Inspector UVs use bottom-left Unity texture coordinates. Crop to
-                // cover the original inspection bounds; note coordinates stay native.
-                Rect uv = openSafeSource;
-                uv.xMin = Mathf.Clamp01(uv.xMin);
-                uv.yMin = Mathf.Clamp01(uv.yMin);
-                uv.xMax = Mathf.Clamp01(uv.xMax);
-                uv.yMax = Mathf.Clamp01(uv.yMax);
-                if (uv.width <= 0f || uv.height <= 0f) uv = new Rect(0, 0, 1, 1);
+                // Read the persistent bootstrap's current values every draw so the
+                // Inspector can tune the crop live. Input is top-left normalized
+                // image coordinates; Unity texture UVs start at the bottom left.
+                if (cursorSettings == null) cursorSettings = GetComponentInParent<ScriptBootstrap>();
+                Rect source = cursorSettings != null ? cursorSettings.openSafeSource : ScriptBootstrap.DefaultOpenSafeSource;
+                Rect crop = Rect.MinMaxRect(Mathf.Clamp01(source.xMin), Mathf.Clamp01(source.yMin),
+                    Mathf.Clamp01(source.xMax), Mathf.Clamp01(source.yMax));
+                if (!(crop.width > 0f && crop.height > 0f)) crop = ScriptBootstrap.DefaultOpenSafeSource;
+                Rect uv = new Rect(crop.x, 1f - crop.yMax, crop.width, crop.height);
+                // Cover the original inspection bounds without distorting the
+                // sprite. The note stays in its native location and hitbox.
                 float sourceAspect = safe.width * uv.width / (safe.height * uv.height);
                 float targetAspect = destination.width / destination.height;
                 if (sourceAspect > targetAspect)

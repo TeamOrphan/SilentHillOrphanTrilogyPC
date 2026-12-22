@@ -25,6 +25,7 @@ namespace SilentHillPort.Unity
             if (generalPage == 4) { if (generalMixer.Back()) SetGeneralPage(2); return; }
             if (generalPage == 5 || generalPage == 7) { SetGeneralPage(2); return; }
             if (generalPage == 6) { SetGeneralPage(1); return; }
+            if (generalPage == 8) { SetGeneralPage(3); return; }
             if (generalPage != 0) { SetGeneralPage(0); return; }
             generalOptionsOpen = false; LauncherHook("ui.options.close");
         }
@@ -48,7 +49,7 @@ namespace SilentHillPort.Unity
             Color old = GUI.color;
             bool repaint = Event.current.type == EventType.Repaint;
             int index = GUI.enabled ? generalDrawIndex++ : -1;
-            if (index == generalOptionIndex) GUI.color = new Color(1f,.76f,.43f);
+            if (!PCGamepadInput.Active && index == generalOptionIndex) GUI.color = new Color(1f,.76f,.43f);
             bool clicked = LauncherButton(r,text);
             GUI.color = old;
             if (!clicked && repaint && GUI.enabled && index == generalOptionIndex && generalConfirmFrame == Time.frameCount)
@@ -80,7 +81,7 @@ namespace SilentHillPort.Unity
             int page = generalPage;
             try
             {
-                string[] headings = { "General Options", "Display Options", "Audio Options", "Gameplay Options", "Advanced Audio Options", "Shared SoundFont", "Post-Processing", "Combat Radio Static" };
+                string[] headings = { "General Options", "Display Options", "Audio Options", "Gameplay Options", "Advanced Audio Options", "Shared SoundFont", "Post-Processing", "Combat Radio Static", "Controller Settings" };
                 LauncherPanel(new Rect(0,0,width,height),headings[page]);
                 var label = new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 14 };
                 label.normal.textColor = Color.black;
@@ -197,8 +198,10 @@ namespace SilentHillPort.Unity
                         string current=PlayerPrefs.GetString(key,"en");
                         if (GeneralButton(new Rect(366,y+26,332,25),"Language: "+current)) { PlayerPrefs.SetString(key,languages[(Array.IndexOf(languages,current)+1)%languages.Length]);PlayerPrefs.Save(); }
                     }
-                    OptionsWidgets.Timing(new Rect(22,222,width-44,280),GeneralButton,label);
+                    OptionsWidgets.Timing(new Rect(22,222,width-44,250),GeneralButton,label);
+                    if (GeneralButton(Row(475),"Controller Settings")) SetGeneralPage(8);
                 }
+                else if (page == 8) ControllerOptions.Draw(new Rect(22,45,width-44,230),GeneralButton,label);
                 else if (page == 4)
                 {
                     if (GeneralButton(Row(36), "Game: Orphan " + (generalGame + 1)))

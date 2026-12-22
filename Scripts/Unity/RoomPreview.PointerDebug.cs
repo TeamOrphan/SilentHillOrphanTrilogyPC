@@ -9,7 +9,7 @@ namespace SilentHillPort.Unity
             if (Event.current.type != EventType.Repaint || !PointerDebugOverlay.Enabled(gameRuntime.IsSequel ? 1 : 0))
                 return;
 
-            Vector2 mouse = Event.current.mousePosition;
+            Vector2 mouse = PCGamepadInput.Position;
             float scale = DisplayScale;
             if (scale <= 0) return;
             // DrawInterface has ended the room clip, but still uses its logical matrix.

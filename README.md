@@ -1,6 +1,6 @@
 # Silent Hill: Orphan — PC Port
 
-![Version](https://img.shields.io/badge/version-0.3.25-orange)
+![Version](https://img.shields.io/badge/version-0.5.5-orange)
 ![Unity](https://img.shields.io/badge/Unity-6000.4.11f1-black)
 ![Status](https://img.shields.io/badge/status-experimental-yellow)
 ![License](https://img.shields.io/badge/license-CC0%201.0-blue)
@@ -15,7 +15,7 @@ This port was created with the assistance of ChatGPT.
 
 ## Current status
 
-**Experimental 0.3.25** — All three campaigns have been played through during development. The port is still a work in progress, and recent changes require further testing. Some visual details, original-script behavior, and platform compatibility may differ from the mobile releases.
+**Experimental 0.5.5** — All three campaigns have been played through during development. The port is still a work in progress, and recent changes require further testing. Some visual details, original-script behavior, and platform compatibility may differ from the mobile releases.
 
 | Game | Status |
 | --- | --- |
@@ -25,11 +25,12 @@ This port was created with the assistance of ChatGPT.
 
 ## Features
 
-- Unified trilogy launcher with built-in JAR importers.
+- Unified trilogy launcher with built-in JAR importers and an on-screen port version indicator.
 - Original rooms, exploration, dialogue, inventory, puzzles, maps, combat and story progression reconstructed from game data.
-- Mouse-driven interaction, PC-friendly HUD, customizable keyboard shortcuts, and windowed/fullscreen display.
+- Mouse-driven interaction, PC-friendly HUD, customizable keyboard shortcuts, experimental Xbox/PlayStation gamepad input, and windowed/fullscreen display.
 - Original six-language localization banks: English, French, German, Italian, Spanish and Portuguese.
-- Checkpoints and continue functionality, plus manual saving in Orphan 3 where supported.
+- Checkpoints and Continue confirmation showing the saved character and room/area, plus manual saving in Orphan 3 where supported.
+- Item examinations return to the same contextual inventory and selected item when the original world target remains available.
 - Runtime MIDI synthesis, custom SoundFonts, independent volume controls, and optional replacement music, sound effects and voice acting.
 - Classic and Enhanced configuration presets, with individually configurable enhancements.
 - Interchangeable interaction interfaces and dialogue frames, plus Game Default, Classic Sepia and Classic Monochrome interface palettes (borrowed graphics require the relevant original game data).
@@ -45,9 +46,9 @@ This port was created with the assistance of ChatGPT.
 | Desolation | Decay |
 | Bleak | Nightmare |
 
-Optional post-processing includes color grading, vignette, bloom, film grain and chromatic aberration. The world presets switch automatically; saturated reds can be preserved in the Normal World. Combat can add film grain and procedural radio static independently of the combat mode.
+Optional post-processing includes color grading, vignette, bloom, film grain and chromatic aberration. The world presets switch automatically; saturated reds can be preserved in the Normal World. Combat can add film grain and procedural radio static independently of the combat mode. Procedural radio static is off by default; an explicitly saved preference is retained.
 
-Orphan 1 and 2 also offer Enhanced Combat, including moving weak points where supported, two-click critical-hit timing, and an additional point of enemy health. Choose Original, Radial or Shrinking Circle timing visuals. Orphan 3 retains its native critical-hit system with alternative timing displays.
+Orphan 1 and 2 also offer Enhanced Combat, including moving weak points where supported, two-click critical-hit timing, and an additional point of enemy health. Choose Original, Radial or Shrinking Circle timing visuals. Orphan 3 retains its native critical-hit system with alternative timing displays. Reloading outside combat takes 0.75 seconds.
 
 ## Getting started
 
@@ -65,11 +66,23 @@ Each game can be installed separately. The Orphan 3 importer currently requires 
 The current source archive is a Unity source overlay, not a complete standalone executable or Unity project. Existing MeltySynth and SoundFont dependencies are retained rather than replaced by the overlay. See [release packaging](RELEASE_PACKAGING.md) for including them and their licenses in a public release.
 
 1. Create or open a Unity 2D project using **Unity 6000.4.11f1** (Unity 6.4).
-2. Merge `Assets/Scripts/` into the project's `Assets/` directory and copy the root license files and `Licenses/` directory beside `Assets/`. Retain existing scene settings and `.meta` files when updating. Do not duplicate scripts in the old `Assets/SilentHill/` directory.
-3. Enable the legacy Input Manager (or Both) in Unity's Active Input Handling setting. Create an empty GameObject named `GameBootstrap` in your scene and attach `ScriptBootstrap`.
-4. Enter Play Mode or build the scene for desktop. Import the original JARs from the launcher.
+2. Merge `Assets/Scripts/` and `Assets/StreamingAssets/DefaultOverrides/` into the project's `Assets/` directory and copy the root license files and `Licenses/` directory beside `Assets/`. Retain existing scene settings and `.meta` files when updating. Do not duplicate scripts in the old `Assets/SilentHill/` directory. When upgrading from 0.3.25, delete the obsolete `Assets/Scripts/Core/PCTutorialLocalization.cs` and its `.meta` file.
+3. Keep the existing [MeltySynth](https://github.com/sinshu/meltysynth) installation in `Assets/Plugins/MeltySynth/`. If building from a source-only overlay without dependencies, install a compatible version there.
+4. Keep the existing SoundFont in `Assets/StreamingAssets/Audio/TimGM6mb.sf2`. For a source-only overlay without the SoundFont, supply a compatible `.sf2` there or select a custom SoundFont in General Options.
+5. Install the Input System package (`com.unity.inputsystem`) in Unity Package Manager. Set Project Settings > Player > Other Settings > Active Input Handling to **Both** and restart Unity when prompted. Legacy-only builds retain mouse and keyboard but do not enable controller support. Use your existing scene and configured `ScriptBootstrap` component when updating, or create an empty GameObject named `GameBootstrap` and attach `ScriptBootstrap` for a new scene. Preserve the original `ScriptBootstrap.cs.meta` when sharing a configured scene so its Inspector settings and script reference remain intact.
+6. Enter Play Mode or build the scene for desktop. Import the original JARs from the launcher.
+
+When preparing a new release, update `PortVersion` in `Assets/Scripts/Unity/ScriptBootstrap.Importer.cs` alongside the README version. The launcher displays this source-overlay version (independent of the Unity project's Player Settings version).
 
 For native Unity post-processing with the Built-in Render Pipeline, optionally install `com.unity.postprocessing` and run **Silent Hill > Generate Post-Processing Profiles**. Existing native profiles remain untouched. Use **Silent Hill > Regenerate Default Post-Processing Profiles** to explicitly reset the built-in effects to the revised 0.3.25 defaults. Generated assets remain in `Assets/SilentHill/Resources/SilentHillPostProcessing/`. The port includes a shader fallback when the native stack is unavailable.
+
+## Editor presentation adjustments
+
+The Orphan 1 solved-safe close-up can be tuned in the **GameBootstrap > ScriptBootstrap > Orphan 1 open safe close-up** Inspector section. `Open Safe Source` uses normalized top-left image coordinates (X/Y position, W/H visible fraction); smaller W/H zoom in. Values are read live during Play Mode. To retain a Play Mode adjustment, record the values and apply them again after stopping. The note and its interaction bounds remain in their normal positions.
+
+## Controller support (experimental)
+
+Controller Input is available under Gameplay > Controller Settings. Automatic switches input on meaningful device activity; Mouse & Keyboard and Gamepad lock gameplay input while menus remain accessible from either device. Right stick moves the virtual cursor; left stick and D-pad navigate. Both sticks aim during combat. In puzzles, the left stick/D-pad snap to active controls and the right stick moves freely; while carrying a paper piece in Orphan 3, either stick can move it, RB/R1 rotates it, and A/Cross drops it. Elevator floors use direct up/down selection and A/Cross confirmation. Orphan 3 numeric puzzles use X/Square to delete a digit and Y/Triangle to submit; the paper puzzle completes automatically. While an interaction selector is open, left stick/D-pad highlight an action directly; A/Cross selects it. Dialogue uses A/Cross to continue and B/Circle to skip where supported. Controller prompts are inline in tutorials and use Colored (default) or Monochrome graphics. LT/L2 equips or holsters weapons in Orphan 1/2 and cycles weapons in Orphan 3 combat; X/Square is still the alternate and remains Use in inventory. Custom prompt artwork and additional icon families are supported via `Overrides/shared/controller/` and enabled mods. See [controller controls, setup and test checklist](Docs/CONTROLLER_SUPPORT.md). Controller support requires in-engine and hardware testing before it can be considered release-tested.
 
 ## Default controls
 
@@ -127,10 +140,10 @@ combat.gunshot = shot1.wav, shot2.wav = 0.8
 combat.radio.static = static.ogg = 0.35
 ```
 
-**Localization** — Override individual lines in `Overrides/sh/localization/string_overrides.ini`, using original numeric line identifiers. Optional language-specific files such as `string_overrides_en.ini` are supported. A missing entry falls back to the existing text; an empty value intentionally suppresses it.
+**Localization** — Override individual lines in `Overrides/sh/localization/string_overrides.ini`, using original numeric line identifiers. Optional language-specific files such as `string_overrides_en.ini` are supported. A missing entry falls back to the bundled PC tutorial defaults (where available), then the replacement/original language bank; an empty value intentionally suppresses it. The bundled defaults are editable INIs under `Assets/StreamingAssets/DefaultOverrides/` (in a player build, the game data directory’s `StreamingAssets/DefaultOverrides/`). Enabled mod and loose override entries take priority. See [localization overrides](Docs/LOCALIZATION_OVERRIDES.md) for key placeholders and precedence.
 
 ```ini
-298 = Press E to equip your weapon.
+298 = Press {EquipOrUse} to equip your weapon.
 ```
 
 **Post-processing** — Customize or add profiles in `Overrides/shared/display/post_processing.ini`, with per-title or mod-specific overrides.
@@ -144,7 +157,9 @@ Contrast = 5
 FilmGrain = 0.15
 ```
 
-The launcher generates missing configuration templates without overwriting existing files. String override files start empty.
+The launcher generates missing configuration templates without overwriting existing files. String override files start empty. See the [audio hook catalog](Docs/AUDIO_HOOK_CATALOG.md) and [source index](Docs/AUDIO_HOOK_SOURCE_INDEX.md) for modding reference.
+
+The JAR importers and runtime resource decoders are implemented in C#. Python, development test fixtures, and external extractors are not required.
 
 ## Documentation and development
 

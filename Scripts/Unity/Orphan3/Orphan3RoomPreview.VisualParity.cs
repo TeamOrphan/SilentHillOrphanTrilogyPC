@@ -41,7 +41,7 @@ namespace SilentHillPort.Unity
         private bool FlatButton(Rect bounds, GUIContent content, GUIStyle style)
         {
             bool clicked = diagnostics || !Notebook.Available
-                ? GUI.Button(bounds, content, NoHoverText(style))
+                ? PCGamepadInput.Button(bounds, content, NoHoverText(style))
                 : NotebookButton(bounds, content, style);
             ObserveButtonAudio(bounds, content, clicked);
             return clicked;
@@ -55,7 +55,7 @@ namespace SilentHillPort.Unity
         private bool PanelButton(Rect bounds, string text)
         {
             bool clicked = !Notebook.Available
-                ? GUI.Button(bounds, text, FixedInk(GUI.skin.button, Color.black))
+                ? PCGamepadInput.Button(bounds, text, FixedInk(GUI.skin.button, Color.black))
                 : NotebookButton(bounds, new GUIContent(text), GUI.skin.button);
             ObserveButtonAudio(bounds, new GUIContent(text), clicked);
             return clicked;
@@ -67,8 +67,8 @@ namespace SilentHillPort.Unity
             try
             {
                 GUI.contentColor = Color.white;
-                Notebook.Draw(bounds, true, GUI.enabled && bounds.Contains(Event.current.mousePosition));
-                bool clicked = GUI.Button(bounds, new GUIContent("", content.tooltip), GUIStyle.none);
+                Notebook.Draw(bounds, true, GUI.enabled && bounds.Contains(PCGamepadInput.Position));
+                bool clicked = PCGamepadInput.Button(bounds, new GUIContent("", content.tooltip), GUIStyle.none);
                 if (Event.current.type == EventType.Repaint)
                 {
                     var style = PanelText(source.fontSize > 0 ? source.fontSize : 11, TextAnchor.MiddleCenter);
@@ -119,8 +119,8 @@ namespace SilentHillPort.Unity
         private void DrawSessionCursor(Rect roomArt)
         {
             if (Event.current.type != EventType.Repaint) return;
-            Vector2 mouse = Event.current.mousePosition;
-            Vector3 screenMouse = Input.mousePosition;
+            Vector2 mouse = PCGamepadInput.Position;
+            Vector3 screenMouse = PCGamepadInput.MousePosition;
             bool inGameView = Application.isFocused && screenMouse.x >= 0 && screenMouse.x < Screen.width &&
                 screenMouse.y >= 0 && screenMouse.y < Screen.height;
             bool inBag = inventoryOpen && !HasMessage && narrative < 0 && !mapOpen &&
@@ -217,10 +217,9 @@ namespace SilentHillPort.Unity
             }
         }
 
-        private void DrawNativeSelector(Texture2D sheet, Rect art, Rect eye, Rect item, Rect hand)
+        private void DrawNativeSelector(Texture2D sheet, Rect art, Rect eye, Rect item, Rect hand, Vector2 mouse)
         {
             if (Event.current.type != EventType.Repaint) return;
-            Vector2 mouse = Event.current.mousePosition;
             if (UseSequelSelector && sheet == sequelSelectorMenu)
             {
                 DrawSequelSelector(art, eye, item, hand, mouse);
@@ -255,10 +254,10 @@ namespace SilentHillPort.Unity
 
         private void DrawVisualInspector(float x,float h)
         {
-            showNativeSelector=GUI.Toggle(new Rect(x,26,250,23),showNativeSelector,"Original selector atlas");
-            showNativeCursor=GUI.Toggle(new Rect(x,51,250,23),showNativeCursor,"Original cursor atlas");
-            swapCursorCharacters=GUI.Toggle(new Rect(x,76,250,23),swapCursorCharacters,"Swap character cursor atlases");
-            showCombatHitboxes=GUI.Toggle(new Rect(x,101,250,23),showCombatHitboxes,"Show combat weak-point hitboxes");
+            showNativeSelector=PCGamepadInput.Toggle(new Rect(x,26,250,23),showNativeSelector,"Original selector atlas");
+            showNativeCursor=PCGamepadInput.Toggle(new Rect(x,51,250,23),showNativeCursor,"Original cursor atlas");
+            swapCursorCharacters=PCGamepadInput.Toggle(new Rect(x,76,250,23),swapCursorCharacters,"Swap character cursor atlases");
+            showCombatHitboxes=PCGamepadInput.Toggle(new Rect(x,101,250,23),showCombatHitboxes,"Show combat weak-point hitboxes");
             int Step(int value,int count,string label,float y)
             {
                 GUI.Label(new Rect(x,y,166,22),label+": "+value);

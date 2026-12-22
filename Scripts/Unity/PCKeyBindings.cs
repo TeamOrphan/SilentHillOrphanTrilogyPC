@@ -92,7 +92,9 @@ namespace SilentHillPort.Unity
             return bindings[(int)action, slot];
         }
 
-        internal static bool Down(PCAction action)
+        internal static bool Down(PCAction action) => !PCGamepadInput.Active && RawDown(action);
+
+        internal static bool RawDown(PCAction action)
         {
             var first = Get(action, 0);
             var second = Get(action, 1);
@@ -156,12 +158,51 @@ namespace SilentHillPort.Unity
             return second == KeyCode.None ? first : first + " / " + Label(second);
         }
 
+        private static string KeyboardEquivalent(PadGlyph glyph)
+        {
+            switch(glyph)
+            {
+                case PadGlyph.South:return "Left-click";
+                case PadGlyph.East:return "Right-click";
+                case PadGlyph.West:case PadGlyph.LeftTrigger:return Describe(PCAction.EquipOrUse);
+                case PadGlyph.North:return Describe(PCAction.Map);
+                case PadGlyph.Select:case PadGlyph.Touchpad:return Describe(PCAction.Inventory);
+                case PadGlyph.Start:return Describe(PCAction.Back);
+                case PadGlyph.LeftShoulder:return Describe(PCAction.FirstAid);
+                case PadGlyph.RightShoulder:return Describe(PCAction.Reload);
+                case PadGlyph.RightTrigger:return "Left-click";
+                case PadGlyph.RightStick:return "Mouse";
+                case PadGlyph.LeftStick:case PadGlyph.Dpad:return Describe(PCAction.Up)+" / "+Describe(PCAction.Left)+" / "+Describe(PCAction.Down)+" / "+Describe(PCAction.Right);
+                case PadGlyph.DpadUp:return Describe(PCAction.Up);
+                case PadGlyph.DpadRight:return Describe(PCAction.Right);
+                case PadGlyph.DpadDown:return Describe(PCAction.Down);
+                case PadGlyph.DpadLeft:return Describe(PCAction.Left);
+                default:return ControllerPromptAssets.Label(glyph);
+            }
+        }
+
         internal static string Format(string text)
         {
             if (text == null) return null;
             foreach (var action in Actions)
-                text = text.Replace("{" + action + "}", Describe(action));
-            return text;
+            {
+                string token="{"+action+"}";
+                if(text.Contains(token))text=text.Replace(token,PCGamepadInput.Active ? PCGamepadInput.Describe(action) ?? Describe(action) : Describe(action));
+            }
+            bool pad = PCGamepadInput.Active;
+            text=text.Replace("{EquipWeapon}",pad?PCGamepadInput.EquipWeapon:Describe(PCAction.EquipOrUse))
+                .Replace("{UseItem}",pad?PCGamepadInput.West:Describe(PCAction.EquipOrUse));
+            if(text.Contains("{Pad:"))
+                foreach(PadGlyph glyph in Enum.GetValues(typeof(PadGlyph)))
+                {
+                    string token="{Pad:"+glyph+"}";
+                    if(text.Contains(token))text=text.Replace(token,pad?ControllerPromptAssets.Label(glyph):KeyboardEquivalent(glyph));
+                }
+            return text.Replace("{PrimaryClick}",pad?PCGamepadInput.South:"Left-click")
+                .Replace("{SecondaryClick}",pad?PCGamepadInput.East:"Right-click")
+                .Replace("{Cursor}",pad?"Right stick":"Mouse")
+                .Replace("{Menu}",pad?PCGamepadInput.Start:Describe(PCAction.Back))
+                .Replace("{FireTrigger}",pad?PCGamepadInput.Trigger:"Left-click");
         }
     }
 }

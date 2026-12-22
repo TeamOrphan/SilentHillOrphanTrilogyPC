@@ -19,6 +19,7 @@ namespace SilentHillPort.Unity
             try
             {
                 CreateModCatalog().Apply();
+                ControllerPromptAssets.Configure(GameDataRoot);
                 launcherAudio = gameObject.AddComponent<GameAudio>();
                 launcherAudio.InitializeLauncher(GameDataRoot, message =>
                 {
@@ -59,7 +60,7 @@ namespace SilentHillPort.Unity
 
         private void ObserveLauncherHover(Rect rect, int index)
         {
-            if (!GUI.enabled || Event.current.type != EventType.Repaint || !rect.Contains(Event.current.mousePosition)) return;
+            if (!GUI.enabled || Event.current.type != EventType.Repaint || !rect.Contains(PCGamepadInput.Position)) return;
             if (launcherHover != index || Time.frameCount - launcherHoverFrame > 1)
                 LauncherHook("ui.selector.hover", "ui.hover");
             launcherHover = index;

@@ -38,7 +38,7 @@ namespace SilentHillPort.Unity
         private void LeaveCombatToTitle()
         {
             StopCombatAudio();
-            if (runtime != null) Combat.Reset();
+            if (runtime != null) { Play.CancelExplorationReload(false); Combat.Reset(); }
             ClearSelection();
             inventoryOpen = mapOpen = false;
             pauseOpen = false;
@@ -59,7 +59,7 @@ namespace SilentHillPort.Unity
             const float panelWidth = PlayPanelWidth, panelHeight = PlayPanelHeight, roomSize = Orphan3Compositor.PcRoomSize;
             float scale = Mathf.Min(Screen.width / panelWidth, Screen.height / panelHeight);
             float artScale = Orphan3Compositor.FitScale(roomSize, roomSize);
-            Vector2 mouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+            Vector2 mouse = new Vector2(PCGamepadInput.MousePosition.x, Screen.height - PCGamepadInput.MousePosition.y);
             mouse -= new Vector2((Screen.width - panelWidth * scale) / 2, (Screen.height - panelHeight * scale) / 2);
             mouse /= scale;
             mouse -= new Vector2(PlayRoomX, PlayRoomY);
@@ -79,15 +79,16 @@ namespace SilentHillPort.Unity
                 else if (keys.Escape) LeaveCombatToTitle();
                 return;
             }
-            if (keys.EquipOrUse) Combat.CycleWeapon();
+            if (keys.EquipOrUse || keys.WeaponTrigger) Combat.CycleWeapon();
             else if (keys.Reload) Play.ReloadEquipped();
             else if (keys.FirstAid) Combat.Heal();
             else
             {
                 bool inside = CombatMouse(out var mouse);
-                bool fire = inside && Input.GetMouseButtonDown(0) || (keys.Confirm || keys.Continue) && (inside || Combat.Aiming);
+                bool fire = (inside || PCGamepadInput.Active && Combat.Aiming) && PCGamepadInput.MouseDown(0) || (keys.Confirm || keys.Continue) && (inside || Combat.Aiming);
                 if (fire)
                 {
+                    if (PCGamepadInput.Active) PCGamepadInput.ConsumePointer();
                     var pose = CombatArt.GetPose(Combat);
                     if (pose != null)
                     {
@@ -194,7 +195,7 @@ namespace SilentHillPort.Unity
                     Color color = i == hoveredPoint ? new Color(1f,.25f,.2f,.95f) : new Color(.9f,.75f,.52f,.6f);
                     DrawCombatBox(rect, color);
                 }
-                if (inside) DrawCombatCrosshair(origin + mouse * scale, 5, hoveredPoint >= 0 ? Color.red : Color.white);
+                if (inside) { DrawCombatCrosshair(origin + mouse * scale, 5, hoveredPoint >= 0 ? Color.red : Color.white); PCGamepadInput.NativePointerDrawn(); }
             }
         }
 

@@ -269,6 +269,18 @@ namespace SilentHillPort.Orphan3
             DigitIndex = (DigitIndex + 1) % 3;
             Sound("puzzle.strongbox.key." + digit, "puzzle.strongbox.key");
         }
+        public void DeleteDigit()
+        {
+            if (Digits.All(d => d < 0)) return;
+            for (int i = 1; i <= Digits.Length; i++)
+            {
+                int index = (DigitIndex + Digits.Length - i) % Digits.Length;
+                if (Digits[index] < 0) continue;
+                Digits[index] = -1;
+                DigitIndex = index;
+                return;
+            }
+        }
         public void Pour(int from, int to)
         {
             if (from < 0 || from >= 3 || to < 0 || to >= 3 || from == to) return;
