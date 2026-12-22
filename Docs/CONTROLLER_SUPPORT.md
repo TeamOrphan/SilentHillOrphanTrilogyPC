@@ -1,4 +1,4 @@
-# Controller support — experimental 0.5.5
+# Controller support — experimental 0.5.5.1
 
 Install `com.unity.inputsystem` via Unity Package Manager, select **Both** in Player > Other Settings > Active Input Handling, restart Unity and use the existing configured scene. Do not remove or recreate ScriptBootstrap: its Inspector fields and GUID are unchanged. Keep existing .meta files. No package manifest is overwritten by the overlay.
 
@@ -21,7 +21,7 @@ Install `com.unity.inputsystem` via Unity Package Manager, select **Both** in Pl
 | First aid | LB | L1 |
 | Alternate fire (combat) | RT | R2 |
 
-Inventory shows non-clickable Examine, Use and Exit prompts in controller mode. A/Cross examines, X/Square uses, B/Circle exits; the inventory shortcut also closes it where the original inventory toggle is supported. Left stick/D-pad select items; the right stick moves the pointer. Map directional behavior uses existing game handlers. Puzzle directions snap to active controls without activating them; A/Cross selects, the right stick remains free, and either stick moves a carried paper piece in Orphan 3. Menu navigation uses directional selection of visible controls and the virtual cursor; use bumpers for scrolling when the pointer is over a supported scroll panel. Both sticks drive the same cursor in combat (and while carrying a paper piece), using the stronger displacement rather than summing them. A stick or D-pad held across a context change must return to neutral before issuing a new direction. Orphan 3 retains its native critical timing behavior, including the original lack of an equivalent aim-cancel action.
+Inventory shows non-clickable Examine, Use and Exit prompts in controller mode. A/Cross examines, X/Square uses, B/Circle exits; the inventory shortcut also closes it where the original inventory toggle is supported. Left stick/D-pad select items; the right stick moves the pointer. Map directional behavior uses existing game handlers. Puzzle directions snap to active controls without activating them; A/Cross selects, the right stick remains free, and either stick moves a carried paper piece in Orphan 3. Menus switch back to the system pointer on meaningful physical mouse movement or a mouse/keyboard button press. Menu navigation uses directional selection of visible controls and the virtual cursor; use bumpers for scrolling when the pointer is over a supported scroll panel. Both sticks drive the same cursor in combat (and while carrying a paper piece), using the stronger displacement rather than summing them. A stick or D-pad held across a context change must return to neutral before issuing a new direction. Orphan 3 retains its native critical timing behavior, including the original lack of an equivalent aim-cancel action.
 
 ### Orphan 3 puzzle controls
 

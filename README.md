@@ -1,6 +1,6 @@
 # Silent Hill: Orphan — PC Port
 
-![Version](https://img.shields.io/badge/version-0.5.5-orange)
+![Version](https://img.shields.io/badge/version-0.5.5.1-orange)
 ![Unity](https://img.shields.io/badge/Unity-6000.4.11f1-black)
 ![Status](https://img.shields.io/badge/status-experimental-yellow)
 ![License](https://img.shields.io/badge/license-CC0%201.0-blue)
@@ -15,7 +15,7 @@ This port was created with the assistance of ChatGPT.
 
 ## Current status
 
-**Experimental 0.5.5** — All three campaigns have been played through during development. The port is still a work in progress, and recent changes require further testing. Some visual details, original-script behavior, and platform compatibility may differ from the mobile releases.
+**Experimental 0.5.5.1** — All three campaigns have been played through during development. The port is still a work in progress, and recent changes require further testing. Some visual details, original-script behavior, and platform compatibility may differ from the mobile releases.
 
 | Game | Status |
 | --- | --- |
@@ -46,7 +46,7 @@ This port was created with the assistance of ChatGPT.
 | Desolation | Decay |
 | Bleak | Nightmare |
 
-Optional post-processing includes color grading, vignette, bloom, film grain and chromatic aberration. The world presets switch automatically; saturated reds can be preserved in the Normal World. Combat can add film grain and procedural radio static independently of the combat mode. Procedural radio static is off by default; an explicitly saved preference is retained.
+Optional post-processing includes color grading, vignette, bloom, film grain and chromatic aberration. The world presets switch automatically; saturated reds can be preserved in the Normal World. Combat can add film grain and procedural radio static independently of the combat mode. Both world profiles default to Original (no post-processing), even when selecting the Enhanced preset on a fresh preferences profile. Combat film grain and procedural radio static are off by default. Existing saved selections are retained.
 
 Orphan 1 and 2 also offer Enhanced Combat, including moving weak points where supported, two-click critical-hit timing, and an additional point of enemy health. Choose Original, Radial or Shrinking Circle timing visuals. Orphan 3 retains its native critical-hit system with alternative timing displays. Reloading outside combat takes 0.75 seconds.
 
@@ -82,7 +82,7 @@ The Orphan 1 solved-safe close-up can be tuned in the **GameBootstrap > ScriptBo
 
 ## Controller support (experimental)
 
-Controller Input is available under Gameplay > Controller Settings. Automatic switches input on meaningful device activity; Mouse & Keyboard and Gamepad lock gameplay input while menus remain accessible from either device. Right stick moves the virtual cursor; left stick and D-pad navigate. Both sticks aim during combat. In puzzles, the left stick/D-pad snap to active controls and the right stick moves freely; while carrying a paper piece in Orphan 3, either stick can move it, RB/R1 rotates it, and A/Cross drops it. Elevator floors use direct up/down selection and A/Cross confirmation. Orphan 3 numeric puzzles use X/Square to delete a digit and Y/Triangle to submit; the paper puzzle completes automatically. While an interaction selector is open, left stick/D-pad highlight an action directly; A/Cross selects it. Dialogue uses A/Cross to continue and B/Circle to skip where supported. Controller prompts are inline in tutorials and use Colored (default) or Monochrome graphics. LT/L2 equips or holsters weapons in Orphan 1/2 and cycles weapons in Orphan 3 combat; X/Square is still the alternate and remains Use in inventory. Custom prompt artwork and additional icon families are supported via `Overrides/shared/controller/` and enabled mods. See [controller controls, setup and test checklist](Docs/CONTROLLER_SUPPORT.md). Controller support requires in-engine and hardware testing before it can be considered release-tested.
+Controller Input is available under Gameplay > Controller Settings. Automatic switches input on meaningful device activity; Mouse & Keyboard and Gamepad lock gameplay input while menus remain accessible from either device. Moving the physical mouse in menus also switches back to the system pointer. Right stick moves the virtual cursor; left stick and D-pad navigate. Both sticks aim during combat. In puzzles, the left stick/D-pad snap to active controls and the right stick moves freely; while carrying a paper piece in Orphan 3, either stick can move it, RB/R1 rotates it, and A/Cross drops it. Elevator floors use direct up/down selection and A/Cross confirmation. Orphan 3 numeric puzzles use X/Square to delete a digit and Y/Triangle to submit; the paper puzzle completes automatically. While an interaction selector is open, left stick/D-pad highlight an action directly; A/Cross selects it. Dialogue uses A/Cross to continue and B/Circle to skip where supported. Controller prompts are inline in tutorials and use Colored (default) or Monochrome graphics. LT/L2 equips or holsters weapons in Orphan 1/2 and cycles weapons in Orphan 3 combat; X/Square is still the alternate and remains Use in inventory. Custom prompt artwork and additional icon families are supported via `Overrides/shared/controller/` and enabled mods. See [controller controls, setup and test checklist](Docs/CONTROLLER_SUPPORT.md). Controller support requires in-engine and hardware testing before it can be considered release-tested.
 
 ## Default controls
 
