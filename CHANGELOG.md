@@ -126,5 +126,4 @@ All optional enhancements remain available. Previously saved profile choices, in
 
 - All three games have been played from beginning to end during development, but this release remains experimental.
 - Controller compatibility, the latest puzzle and presentation adjustments, and standalone build behavior require further testing.
-- The proposed single-active-weak-point change for Orphan 3 Enhanced Combat is not included.
 - Original game JARs and extracted game assets are not included. Import your own copies through the launcher.
